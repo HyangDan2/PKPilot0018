@@ -9,8 +9,14 @@ import { WORKSPACE_LAYOUTS, type WorkspaceLayout } from '../lib/workspace';
 
 /** The owner's wordmark: the official dual-skew `.mark` (CSS), never an SVG logo.
  *  The top bar keeps the mark alone — the name and the badge live in the
- *  Help ▸ About banner — so the menu row gets the room back. */export function Brand({ lang }: { lang: Lang }) {
-  const label = `${PRODUCT.APP_NAME} — ${t(lang, 'brand.tag')}`;
+ *  Help ▸ About banner — so the menu row gets the room back. The mark is the
+ *  owner's, so the name it announces carries the owner as well as the product. */
+export function brandLabel(lang: Lang): string {
+  return `${PRODUCT.APP_NAME} — ${[PRODUCT.BRAND_NAME, t(lang, 'brand.tag')].filter(Boolean).join(' ')}`;
+}
+
+export function Brand({ lang }: { lang: Lang }) {
+  const label = brandLabel(lang);
   return (
     <div className="brand" data-testid="brand" aria-label={label} title={label}>
       <span className="brand-mark" aria-hidden><span className="mark" /></span>
@@ -23,7 +29,7 @@ import { WORKSPACE_LAYOUTS, type WorkspaceLayout } from '../lib/workspace';
  *  workspace is, instead of eating the header on every screen. */
 export function BrandBanner({ lang }: { lang: Lang }) {
   return (
-    <div className="about-brand" data-testid="about-brand" aria-label={`${PRODUCT.APP_NAME} — ${t(lang, 'brand.tag')}`}>
+    <div className="about-brand" data-testid="about-brand" aria-label={brandLabel(lang)}>
       <span className="brand-mark" aria-hidden><span className="mark" /></span>
       {PRODUCT.BRAND_NAME && <span className="brand-name">{PRODUCT.BRAND_NAME}</span>}
       {PRODUCT.BRAND_NAME && <span className="brand-div" aria-hidden />}
