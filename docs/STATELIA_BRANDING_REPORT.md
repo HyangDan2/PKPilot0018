@@ -133,7 +133,7 @@ GitHub App 에 `workflows` 권한이 없어, 워크플로 파일을 건드리는
 | `docs/PORTABLE_BUILD_GUIDE.md` | 0건 (`statelia-portable.html` 로 파일명 갱신) |
 | `release/v1.0.0/*` | 0건 (재생성, §5) |
 | 소스 주석 헤더(`src/**`, `tests/**`, `tools/**`, `vite*.ts`) | `Statelia —` 로 통일 |
-| CI 워크플로 이름 | `Deploy Statelia to GitHub Pages` |
+| CI 워크플로 이름 | **미적용** — 실제 파일은 아직 `Deploy Sigrún to GitHub Pages` (§1.3: App에 `workflows` 권한 없음). 사용자 화면·문서·산출물에는 이전 이름 0건 |
 | ApplicationHub 카드·설명·CHANGELOG·onboarding | 0건 |
 | 엔지니어링 문서 6종(튜토리얼 시스템·엔터프라이즈 구조·모델 스토어·Stage 3·CI 패치·Phase 4 백로그) | 0건 (살아 있는 문서라 갱신) |
 
