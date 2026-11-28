@@ -2,13 +2,13 @@
   "name": "Statelia",
   "version": "1.0.0",
   "phase": "Phase 3",
-  "commit": "a784d76",
-  "builtAt": "2026-11-28T11:50:00.000Z",
-  "zipTimestamp": "2026-11-28T11:50:00Z",
+  "commit": "9c267ff",
+  "builtAt": "2026-11-28T12:19:08.000Z",
+  "zipTimestamp": "2026-11-28T12:19:08Z",
   "file": "statelia-portable.html",
-  "bytes": 2649020,
-  "sha256": "5e4f2d7f0056406e533916ee475c1dff259380516e31f30e78d32ec95ca5aa3d",
-  "jsBytes": 2521734,
+  "bytes": 2649054,
+  "sha256": "f3aaa777ccc29f5087634dc3b4e774dd5be783218505f87d6e3ae44b3119bbc3",
+  "jsBytes": 2521768,
   "cssBytes": 84506,
   "format": "iife/single-file",
   "tools": {
@@ -17,15 +17,15 @@
   },
   "zip": {
     "file": "statelia-portable.zip",
-    "bytes": 1252259,
-    "sha256": "9b7ebafded1fee8d453d69fa2050994b9e1b973e31504cd5b05f9def6e3b8258"
+    "bytes": 1252280,
+    "sha256": "fd8fe5bc17524479f1ee21b9557be31afad9c5bcc7fc03760d43a607072dcb6e"
   },
   "release": "v1.0.0",
   "channel": "final",
   "tag": null,
   "edition": "public",
   "web": {
-    "indexSha256": "dd13f9e4873b6925f1f4a3a339a0dc1fc295c62f22d8679a233a847468889a3b",
+    "indexSha256": "aa9324bc2c43a167896b6305bc548cf78ba7fafa74310719185b754f4707747f",
     "files": 7
   },
   "artifacts": {

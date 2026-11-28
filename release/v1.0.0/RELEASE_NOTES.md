@@ -1,6 +1,6 @@
 # Statelia v1.0.0 — Release Notes
 
-Build: 1.0.0 · v1.0.0 · commit a784d76
+Build: 1.0.0 · v1.0.0 · commit 9c267ff
 
 Statelia is a pure-browser statistical engineering suite
 powered by Sigrdrifa Engine v1.0. This release is the Phase 3 final
