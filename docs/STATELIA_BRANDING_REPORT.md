@@ -25,7 +25,7 @@
 | **FIX-04** 문서 마감 | 완료 — 본 문서 (Push 완료 상태·403 해결 이력·최종 SHA·교정 QA) |
 | **FIX-05** 배포 순서 | 완료 — `docs/STATELIA_DEPLOYMENT_SEQUENCE.md` 7단계 (§10) |
 | 브랜치 Push | **완료** — 두 저장소 `feat/statelia-branding` 원격 반영 (§1) |
-| `main` 병합·운영 배포 | **하지 않음** — PO 승인 대기 (FIX-05 1단계) |
+| `main` 병합·운영 배포 | **완료 (2026-11-28)** — PKPilot0018 `905b50b` → `c53b816`, ApplicationHub `a7519d9`, Release `v1.0.0` 게시. 실행 기록은 [`docs/STATELIA_V1_0_0_DEPLOYMENT_RECORD.md`](STATELIA_V1_0_0_DEPLOYMENT_RECORD.md) (§12) |
 
 ---
 
@@ -414,11 +414,32 @@ Push 후 HEAD에서 `RELEASE_ID=v1.0.0 node tools/release.mjs verify` → **PASS
 
 ---
 
-## 12. 남은 일 / PO 결정 필요
+## 12. 배포 완료 기록 (2026-11-28) — FIX-05 1~7단계
 
-1. **`main` 병합·운영 배포·Release 게시** — FIX-05 1~7단계. PO 승인 필요.
-2. **허브 Stable 전환** — 3~4단계 이후에만 (그전에는 `Preview build` 표기가 정직한 상태).
-3. **워크플로 이름 한 줄** — §1.3. GitHub App `workflows` 권한이 필요하다.
-4. **OG 카드 호스팅 확인** — 배포 후 `statelia-og.webp` 반영 확인.
-5. **`docs/audit` CSV 컬럼명(`Sigrún Feature`)** — 감사 데이터를 다시 만들 때 함께 바꾸는 편이 좋다.
-6. **`release/v1.0.0-rc.1/`** — 과거 RC 증적으로 보존. 저장소에서 지우려면 별도 판단이 필요하다.
+`RELEASE ORDER — STATELIA v1.0.0`(PO Decision: GO)에 따라 7단계를 실행했고, 전 과정의
+명령·SHA·게이트 결과·스크린샷 경로는 [`docs/STATELIA_V1_0_0_DEPLOYMENT_RECORD.md`](STATELIA_V1_0_0_DEPLOYMENT_RECORD.md)
+에 있다. 요약:
+
+| 단계 | 결과 |
+| --- | --- |
+| 1 PKPilot0018 `main` 병합 | `905b50b` (fast-forward) → 회귀 1건 교정 `9c267ff` → 산출물 재빌드 `c53b816` |
+| 2 Final Release Gate | `check`·`build`·`verify --repro` PASS, 11 파일, brand sweep 0건 |
+| 3 Release · Pages | tag `v1.0.0`, 자산 11개, `sha256sum -c` 10/10, Pages success |
+| 4 Live Smoke | 19/19 · portable 63/63(ZIP 푼 파일에서도 63/63) · network 13/13 · About 10/10 |
+| 5 허브 Stable 전환 | validate·test 10/10·build·E2E 22/22, 커밋 `a7519d9` |
+| 6 허브 배포 | `a7519d9` CI success · Pages deploy success |
+| 7 최종 연결 | 13/13 — 카드 → 제품, 다운로드 ZIP 해시 일치, 모바일 정상 |
+
+**이번 라운드에서 추가로 고친 결함:** 헤더 마크의 접근성 이름에서 개발사가 빠져 있던
+문제(Stage 3 회귀 174/176의 원인)를 `9c267ff` 에서 고쳤다 — `Statelia — HD2Lab
+Statistical Engineering Suite`. 상세는 배포 기록 §1.
+
+## 13. 남은 일 / PO 결정 필요
+
+1. **워크플로 이름 한 줄** — §1.3. GitHub App `workflows` 권한이 필요하다.
+2. **6대 허브 상단 내비의 `Statelia` 항목** — 허브 카탈로그(ApplicationHub)에는 있지만
+   Web-HQ·GameHub·TechnicalHub·diary·InformationHub 의 `index.html` 내비(드롭다운·드로어)
+   에는 아직 없다. 지시서 대상 저장소(2곳) 밖이라 이번에 고치지 않았다 — 후속 작업 1건 권장.
+3. **OG 카드** — 확인 완료: `https://hyangdan2.github.io/PKPilot0018/branding/statelia-og.webp` → 200 `image/webp` 157,670 bytes, `og:title`/`og:description`/`og:image` 모두 Statelia.
+4. **`docs/audit` CSV 컬럼명(`Sigrún Feature`)** — 감사 데이터를 다시 만들 때 함께 바꾸는 편이 좋다.
+5. **`release/v1.0.0-rc.1/`** — 과거 RC 증적으로 보존. 저장소에서 지우려면 별도 판단이 필요하다.

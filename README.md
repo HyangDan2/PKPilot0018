@@ -10,6 +10,8 @@ opens unchanged.
 
 **Live:** https://hyangdan2.github.io/PKPilot0018/
 
+**Release:** [v1.0.0](https://github.com/HyangDan2/PKPilot0018/releases/tag/v1.0.0) — the portable build is attached to the release. Deployment record: [docs/STATELIA_V1_0_0_DEPLOYMENT_RECORD.md](docs/STATELIA_V1_0_0_DEPLOYMENT_RECORD.md).
+
 **HD2Lab:** https://hyangdan2.github.io/ · **Contact:** hyperdimensionaldesignlab@gmail.com
 
 **Correctness review:** [docs/CODE_REVIEW_REMEDIATION_REPORT.md](docs/CODE_REVIEW_REMEDIATION_REPORT.md) — P0/P1/GLM-DOE-RSM fixes with their SciPy/statsmodels references and the QA-01…QA-15 matrix.
