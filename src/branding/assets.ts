@@ -13,6 +13,8 @@
 
 /// <reference types="vite/client" />
 
+import { EDITION } from '../config/product';
+
 const ARTWORK = import.meta.glob('./*.{webp,png,jpg,jpeg,svg}', {
   eager: true,
   query: '?url',
@@ -39,4 +41,19 @@ export function firstBrandAsset(...names: BrandAssetName[]): string | undefined 
     if (url) return url;
   }
   return undefined;
+}
+
+/** Resolve an edition's own asset; an enterprise build never falls back to a
+ * different product's artwork. Private files are supplied only at packaging. */
+export function editionBrandAsset(role: 'splash' | 'symbol' | 'wordmark' | 'engine' | 'owner'): string | undefined {
+  if (EDITION === 'enterprise') {
+    return ['webp', 'png', 'svg', 'jpg', 'jpeg'].map((ext) => ARTWORK[`./enterprise-${role}.${ext}`]).find(Boolean);
+  }
+  switch (role) {
+    case 'splash': return firstBrandAsset('statelia-splash.webp', 'statelia-splash.png');
+    case 'symbol': return firstBrandAsset('statelia-symbol.png');
+    case 'wordmark': return firstBrandAsset('statelia-logo.png');
+    case 'engine': return firstBrandAsset('sigrdrifa-engine-logo.png');
+    case 'owner': return firstBrandAsset('hd2lab-logo.png');
+  }
 }

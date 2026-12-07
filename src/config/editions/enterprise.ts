@@ -16,7 +16,7 @@ export const ENTERPRISE_EDITION: ProductEdition = {
   EDITION_ID: 'enterprise',
   APP_NAME: 'Sigrún Enterprise',
   APP_NAME_LOCAL: '시그룬 엔터프라이즈',
-  APP_VERSION: '1.0.0',
+  APP_VERSION: '1.0.1',
   APP_PHASE: 'Phase 3',
   PRODUCT_CATEGORY: 'Statistical Workspace',
   ENGINE_NAME: 'Sigrdrifa Engine',

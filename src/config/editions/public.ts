@@ -13,7 +13,7 @@ export const PUBLIC_EDITION: ProductEdition = {
   EDITION_ID: 'public',
   APP_NAME: 'Statelia',
   APP_NAME_LOCAL: '스타텔리아',
-  APP_VERSION: '1.0.0',
+  APP_VERSION: '1.0.1',
   APP_PHASE: 'Phase 3',
   PRODUCT_CATEGORY: 'Statistical Engineering Suite',
   ENGINE_NAME: 'Sigrdrifa Engine',

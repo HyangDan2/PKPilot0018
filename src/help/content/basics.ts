@@ -274,6 +274,7 @@ export const BASICS_HELP: HelpEntry[] = [
       L('Plan with a power of at least 80–90 % for the smallest difference that would change a decision; a study sized for a larger difference cannot answer the smaller question.', '의사결정을 바꿀 가장 작은 차이에 대해 80–90 % 이상의 검정력으로 계획하십시오. 큰 차이에 맞춘 연구는 작은 질문에 답할 수 없습니다.'),
     ],
     assumptions: [
+      L('One-way ANOVA uses equal group sizes and the most conservative arrangement of means for the entered range: one at each endpoint and the rest at the midpoint.', '일원배치 ANOVA에서는 집단별 표본 수가 같다고 가정합니다. 검정력은 입력한 범위의 양 끝에 평균을 하나씩, 나머지 평균을 중앙에 둔 가장 보수적인 배치로 계산합니다.'),
       L('The standard deviation is assumed known from prior data or a pilot; that assumption carries into the answer.', '표준편차는 사전 데이터나 예비시험에서 안다고 가정하며, 그 가정이 결과에 그대로 반영됩니다.'),
     ],
     sampleIds: ['comparison'],

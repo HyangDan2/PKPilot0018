@@ -29,14 +29,17 @@ describe('Statelia UAT stabilization', () => {
     } })).toThrow('res.powerInvalidAlpha');
   });
 
-  it('does not overestimate the maximum attainable power with three means', () => {
-    // SciPy ncf.sf from means [1000, 1000, 1040], sigma 30, alpha 0.05.
+  it('sizes one-way ANOVA against the lowest-power arrangement for a fixed range', () => {
+    // SciPy ncf.sf, means [1000, 1020, 1040], sigma 30 and alpha 0.05.
+    // The maximum-dispersion arrangement [1000, 1000, 1040] reaches 0.8379 at
+    // n=10, but that best case does not qualify a conservatively sized study.
     const spec = { method: 'anova', solveFor: 'n', difference: 40, sd: 30, groups: 3,
       alpha: 0.05, alternative: 'two-sided', power: 0.8 } as const;
     const result = solvePower(spec);
-    expect(result.n).toBe(10);
-    expect(result.power).toBeCloseTo(0.8379119224750281, 7);
-    expect(powerAt(spec, 9, 40)).toBeLessThan(0.8);
+    expect(result.n).toBe(12);
+    expect(result.power).toBeCloseTo(0.8039834171594894, 7);
+    expect(powerAt(spec, 11, 40)).toBeCloseTo(0.762497066143934, 7);
+    expect(powerAt(spec, 10, 40)).toBeCloseTo(0.7142090006542797, 7);
   });
 
   it('starts blank sheets with three numeric columns without changing explicit types', () => {

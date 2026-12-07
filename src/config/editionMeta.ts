@@ -14,13 +14,14 @@ import type { ProductEdition } from './product';
  * Lives here, not in product.ts, so the build plugin can use it in Node.
  */
 export function shortName(edition: ProductEdition): string {
-  return edition.BRAND_NAME && edition.APP_NAME.startsWith(edition.BRAND_NAME)
-    ? edition.APP_NAME.slice(edition.BRAND_NAME.length).trim()
-    : edition.APP_NAME;
+  const tail = edition.BRAND_NAME && edition.APP_NAME.startsWith(edition.BRAND_NAME)
+    ? edition.APP_NAME.slice(edition.BRAND_NAME.length).trim() : '';
+  return tail || edition.APP_NAME;
 }
 
 /** "Statelia — HD2Lab Statistical Engineering Suite" (public), brand-aware otherwise. */
 export function editionTitle(edition: ProductEdition): string {
+  if (edition.TITLE) return edition.TITLE;
   return edition.BRAND_NAME
     ? `${shortName(edition)} — ${edition.BRAND_NAME} ${edition.PRODUCT_CATEGORY}`
     : `${edition.APP_NAME} — ${edition.PRODUCT_CATEGORY}`;
