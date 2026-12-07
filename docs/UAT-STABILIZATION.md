@@ -56,3 +56,13 @@ Beta only. No release or change to production main.
 - In response-surface fitting, four named responses are tracked independently from the same sample worksheet. The fixed bottom control opens one next preset; duplicate runs do not count as different responses. Previous can review a completed step without deleting later results or being auto-advanced out of the review.
 - Stored models can be viewed through the row, or managed from the row's own overflow button. Rename, refit, duplicate and confirm-delete still call the existing registry actions; create remains Save Model on the result card.
 - Browser repros: `node tools/e2e_uat_toolbar.cjs` against Vite preview, `ONLY=tutorial-rsm-001 npm run qa:tutorials`, and `node tools/e2e_phase3_3a.cjs` for create/read/update/delete.
+
+### Tutorial force exit backport
+
+The deployed Statelia ancestry did not include Phase 3F's tutorial recovery work.
+Only the tutorial changes from `081304d`, `13beeee`, `b0394e1`, and
+`e5acfb1` are backported here; no related statistics or chart behavior is
+implicitly imported. The app confirms the exit, invalidates in-flight practice
+work, and removes the guarded backup and this session's kept copy only after
+the original workspace has been restored and verified. The original hotfix's
+unit and Chromium force-exit coverage is included as `npm run qa:force-exit`.
