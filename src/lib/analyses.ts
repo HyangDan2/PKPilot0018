@@ -87,6 +87,7 @@ export interface AnalysisDef {
   id: string;
   titleKey: string;
   slots: SlotDef[];
+  dialogKind?: 'power';
   run: (ctx: RunContext) => RunResult;
 }
 
@@ -2844,15 +2845,20 @@ function runPowerAnalysis(ctx: RunContext, method: PowerMethod): RunResult {
   const { values, lang } = ctx;
   const solveRaw = str(values.solveFor);
   const solveFor: PowerSpec['solveFor'] = solveRaw === 'power' ? 'power' : solveRaw === 'difference' ? 'difference' : 'n';
-  const alphaRaw = num(values.alpha, 5);
-  const alpha = alphaRaw > 1 ? alphaRaw / 100 : alphaRaw;
+  // The dialog contract is percentages, including entries below 1%.
+  const alphaText = typeof values.alpha === 'number' ? String(values.alpha) : str(values.alpha).trim();
+  const alphaPercent = alphaText === '' ? 5 : Number(alphaText);
+  if (!Number.isFinite(alphaPercent) || alphaPercent < 0.001 || alphaPercent > 50) {
+    throw new Error('res.powerInvalidAlpha');
+  }
+  const alpha = alphaPercent / 100;
   const isProp = method === 'oneProp' || method === 'twoProp';
   const p1 = Math.min(0.9999, Math.max(0.0001, num(values.p1, 0.5)));
   const p2 = Math.min(0.9999, Math.max(0.0001, num(values.p2, 0.6)));
   const spec: PowerSpec = {
     method,
     solveFor,
-    alpha: Math.min(0.5, Math.max(1e-6, alpha)),
+    alpha,
     alternative: alt(values.alternative),
     sd: Math.max(1e-9, num(values.sd, 1)),
     groups: Math.max(2, Math.round(num(values.groups, 3))),
@@ -2887,7 +2893,7 @@ function runPowerAnalysis(ctx: RunContext, method: PowerMethod): RunResult {
   const difference = solution.difference;
   const curve = powerCurve({ ...spec, n: solution.n, power: targetPower }, difference, 30);
   const rows: (string | number)[][] = [
-    [fmtInt(solution.n), `${(solution.power * 100).toFixed(2)}%`, fmt(difference, 4), `${(solution.alpha * 100).toFixed(2)}%`],
+    [fmtInt(solution.n), `${(solution.power * 100).toFixed(2)}%`, fmt(difference, 4), `${Number((solution.alpha * 100).toFixed(5))}%`],
   ];
   const notes: string[] = [t(lang, 'res.powerMethod', { method: t(lang, `power.${method}`) })];
   if (isProp) {
@@ -3435,6 +3441,7 @@ export const ANALYSES: AnalysisDef[] = [
 
   {
     id: 'power1t',
+    dialogKind: 'power',
     titleKey: 'an.power1t',
     slots: [
       { key: 'solveFor', label: 'slot.solveFor', kind: 'select', defaultValue: 'n', options: [{ value: 'n', label: 'power.solveN' }, { value: 'power', label: 'power.solvePower' }, { value: 'difference', label: 'power.solveDifference' }] },
@@ -3442,13 +3449,14 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'sd', label: 'slot.stdev', kind: 'num', defaultValue: 1, min: 0.0001, step: 0.1 },
       { key: 'n', label: 'slot.n', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
-      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.1 },
+      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
     run: (ctx) => runPowerAnalysis(ctx, 'oneT'),
   },
   {
     id: 'power2t',
+    dialogKind: 'power',
     titleKey: 'an.power2t',
     slots: [
       { key: 'solveFor', label: 'slot.solveFor', kind: 'select', defaultValue: 'n', options: [{ value: 'n', label: 'power.solveN' }, { value: 'power', label: 'power.solvePower' }, { value: 'difference', label: 'power.solveDifference' }] },
@@ -3456,13 +3464,14 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'sd', label: 'slot.stdev', kind: 'num', defaultValue: 1, min: 0.0001, step: 0.1 },
       { key: 'n', label: 'slot.n', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
-      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.1 },
+      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
     run: (ctx) => runPowerAnalysis(ctx, 'twoT'),
   },
   {
     id: 'powerpaired',
+    dialogKind: 'power',
     titleKey: 'an.powerpaired',
     slots: [
       { key: 'solveFor', label: 'slot.solveFor', kind: 'select', defaultValue: 'n', options: [{ value: 'n', label: 'power.solveN' }, { value: 'power', label: 'power.solvePower' }, { value: 'difference', label: 'power.solveDifference' }] },
@@ -3470,27 +3479,29 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'sd', label: 'slot.stdevDiff', kind: 'num', defaultValue: 1, min: 0.0001, step: 0.1 },
       { key: 'n', label: 'slot.n', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
-      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.1 },
+      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
     run: (ctx) => runPowerAnalysis(ctx, 'paired'),
   },
   {
     id: 'poweranova',
+    dialogKind: 'power',
     titleKey: 'an.poweranova',
     slots: [
       { key: 'solveFor', label: 'slot.solveFor', kind: 'select', defaultValue: 'n', options: [{ value: 'n', label: 'power.solveN' }, { value: 'power', label: 'power.solvePower' }, { value: 'difference', label: 'power.solveDifference' }] },
-      { key: 'difference', label: 'slot.difference', kind: 'text', defaultValue: '' },
+      { key: 'difference', label: 'slot.maxMeanDifference', kind: 'text', defaultValue: '' },
       { key: 'sd', label: 'slot.stdev', kind: 'num', defaultValue: 1, min: 0.0001, step: 0.1 },
       { key: 'groups', label: 'slot.groups', kind: 'num', defaultValue: 3, min: 2, max: 20, step: 1 },
-      { key: 'n', label: 'slot.n', kind: 'text', group: 'options', defaultValue: '' },
+      { key: 'n', label: 'slot.nPerGroup', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
-      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.1 },
+      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
     ],
     run: (ctx) => runPowerAnalysis(ctx, 'anova'),
   },
   {
     id: 'powerprop1',
+    dialogKind: 'power',
     titleKey: 'an.powerprop1',
     slots: [
       { key: 'solveFor', label: 'slot.solveFor', kind: 'select', defaultValue: 'n', options: [{ value: 'n', label: 'power.solveN' }, { value: 'power', label: 'power.solvePower' }, { value: 'difference', label: 'power.solveDifference' }] },
@@ -3498,13 +3509,14 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'p2', label: 'slot.p2', kind: 'num', defaultValue: 0.6, min: 0.0001, max: 0.9999, step: 0.01 },
       { key: 'n', label: 'slot.n', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
-      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.1 },
+      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
     run: (ctx) => runPowerAnalysis(ctx, 'oneProp'),
   },
   {
     id: 'powerprop2',
+    dialogKind: 'power',
     titleKey: 'an.powerprop2',
     slots: [
       { key: 'solveFor', label: 'slot.solveFor', kind: 'select', defaultValue: 'n', options: [{ value: 'n', label: 'power.solveN' }, { value: 'power', label: 'power.solvePower' }, { value: 'difference', label: 'power.solveDifference' }] },
@@ -3512,7 +3524,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'p2', label: 'slot.p2', kind: 'num', defaultValue: 0.6, min: 0.0001, max: 0.9999, step: 0.01 },
       { key: 'n', label: 'slot.n', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
-      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.1 },
+      { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
     run: (ctx) => runPowerAnalysis(ctx, 'twoProp'),

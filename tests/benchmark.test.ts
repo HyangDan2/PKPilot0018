@@ -486,9 +486,9 @@ describe('power and sample size (scipy noncentral t / F reference)', () => {
   });
 
   it('one-way ANOVA: n=8 per level, 3 levels, δ=2, σ=1', () => {
-    // scipy: 1 − ncf.cdf(F.ppf(0.95,2,21), 2, 21, ncp = 8·3·4/4) = 0.9876763526558214
+    // scipy: 1 − ncf.cdf(F.ppf(0.95,2,21), 2, 21, ncp = 8·(2/3)·4 from means [0, 0, 2]) = 0.9768986597547911
     const result = solvePower({ method: 'anova', solveFor: 'power', n: 8, difference: 2, sd: 1, groups: 3, alpha: 0.05, alternative: 'two-sided' });
-    expect(result.power).toBeCloseTo(0.9876763526558214, 7);
+    expect(result.power).toBeCloseTo(0.9768986597547911, 7);
   });
 
   it('solves the smallest sample size that reaches 90 % power', () => {

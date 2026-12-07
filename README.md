@@ -16,11 +16,11 @@ opens unchanged.
 
 **Correctness review:** [docs/CODE_REVIEW_REMEDIATION_REPORT.md](docs/CODE_REVIEW_REMEDIATION_REPORT.md) — P0/P1/GLM-DOE-RSM fixes with their SciPy/statsmodels references and the QA-01…QA-15 matrix.
 
-**Minitab feature gap audit:** [docs/MINITAB_FEATURE_GAP.md](docs/MINITAB_FEATURE_GAP.md) — all 40 analyses compared with the official Minitab dialogs (SUPPORTED / PARTIAL / MISSING / DIFFERENT), with code evidence, document links and P1/P2 priorities.
+**Statistical feature gap audit:** [docs/MINITAB_FEATURE_GAP.md](docs/MINITAB_FEATURE_GAP.md) — all 40 analyses compared with external reference dialogs (SUPPORTED / PARTIAL / MISSING / DIFFERENT), with code evidence, document links and P1/P2 priorities.
 
 **Chart engine upgrade (Phase 2):** [docs/CHART_ENGINE_UPGRADE_REPORT.md](docs/CHART_ENGINE_UPGRADE_REPORT.md) — contour fixes, 7-tab properties drawer, DPI export, before/after visual QA and the resolution benchmark.
 
-**Minitab/Origin chart gap audit:** [docs/CHART_FEATURE_GAP.md](docs/CHART_FEATURE_GAP.md) — Graph Editing, Scale, Contour, Surface, Plot Details, Axis Dialog and Colormap compared item by item.
+**Chart feature gap audit:** [docs/CHART_FEATURE_GAP.md](docs/CHART_FEATURE_GAP.md) — Graph Editing, Scale, Contour, Surface, Plot Details, Axis Dialog and Colormap compared item by item.
 
 **Independent statistics QA:** [`qa/reports/latest.html`](qa/reports/latest.html) — 225 cases compared against a NumPy/SciPy/statsmodels reference engine (`npm run qa:stats`, also run in CI by `.github/workflows/qa-stats.yml`). Inventory: [`qa/inventory.md`](qa/inventory.md).
 
@@ -32,7 +32,7 @@ opens unchanged.
 
 ## Independence, trademarks and limitations
 
-Statelia is an independently developed statistical and quality engineering application based on publicly available statistical and mathematical methods. Third-party product names, including Minitab, are used solely to identify products in factual comparisons; their trademarks belong to their respective owners. Statelia is not affiliated with, endorsed by, or sponsored by those vendors.
+Statelia is an independently developed statistical and quality engineering application based on publicly available statistical and mathematical methods. Third-party product names, are used solely to identify products in factual comparisons; their trademarks belong to their respective owners. Statelia is not affiliated with, endorsed by, or sponsored by those vendors.
 
 Public documentation is referenced for feature identification, not as a license to reproduce proprietary material. Access to a reference URL does not establish permission to reuse its contents. Numerical equivalence, compatibility, or certification by any third-party product is not claimed. Third-party components remain subject to their respective licenses and notices.
 

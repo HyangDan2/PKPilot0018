@@ -1072,6 +1072,7 @@ a { color: inherit; }
 .btn[disabled]:hover { border-color: var(--border); color: var(--text-body); }
 
 /* analysis dialog */.dlg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 16px; }
+.dlg-grid.dlg-grid-single { grid-template-columns: minmax(0, 1fr); }
 .dlg-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .dlg-box {
   border: 1px solid var(--border);

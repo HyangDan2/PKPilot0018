@@ -7,7 +7,8 @@ export function fmt(x: number | null | undefined, digits = 4): string {
   if (abs !== 0 && (abs < 1e-4 || abs >= 1e7)) return x.toExponential(3);
   if (Number.isInteger(x) && abs < 1e7) return x.toLocaleString('en-US');
   const d = abs >= 1000 ? 1 : abs >= 100 ? 2 : abs >= 1 ? 3 : digits;
-  return x.toFixed(d).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  return x.toFixed(d).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+    .replace(/^(-?\d+)/, (whole) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
 }
 
 export function fmtP(p: number): string {
