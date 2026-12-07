@@ -9,6 +9,7 @@ import { readCommit } from './tools/build_manifest.mjs';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 const edition = selectEdition();
+const bundleName = edition.EDITION_ID === 'enterprise' ? 'enterprise' : 'statelia';
 const root = fileURLToPath(new URL('.', import.meta.url));
 /* The About panel inside the portable file prints the same build metadata as
    the hosted build (WO-B04); SOURCE_DATE_EPOCH keeps the date reproducible. */
@@ -33,6 +34,7 @@ const buildDate = process.env.SOURCE_DATE_EPOCH
  * server, and a file:// page must not go looking for them.
  */
 export default defineConfig({
+  publicDir: edition.EDITION_ID === 'enterprise' ? false : 'public',
   base: basePathFor(edition, undefined, true),
   plugins: [react(), productPlugin(edition)],
   define: {
@@ -55,8 +57,8 @@ export default defineConfig({
       output: {
         format: 'iife',
         inlineDynamicImports: true,
-        entryFileNames: 'statelia.js',
-        assetFileNames: 'statelia.[ext]',
+        entryFileNames: `${bundleName}.js`,
+        assetFileNames: `${bundleName}.[ext]`,
       },
     },
   },

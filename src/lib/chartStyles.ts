@@ -7,6 +7,7 @@
    can store their own on top of any of them.
    ───────────────────────────────────────────────────────────────────────── */
 
+import { PRODUCT_SHORT_NAME } from '../config/product';
 import type { ChartAppearance, ChartStylePresetId, MarkerShape } from './chartConfig';
 import { DEFAULT_CHART_PRESET } from './chartConfig';
 import { STORAGE_KEY, namespacedKey } from '../config/storageNamespace';
@@ -85,7 +86,7 @@ export const CHART_STYLE_PRESETS: Record<ChartStylePresetId, ResolvedChartStyle>
   'sigrun-classic': {
     ...BASE,
     id: 'sigrun-classic',
-    label: 'Statelia Classic',
+    label: `${PRODUCT_SHORT_NAME} Classic`,
     fontFamily: SANS,
     chartBg: 'transparent',
     plotBg: 'transparent',

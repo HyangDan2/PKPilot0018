@@ -19,7 +19,7 @@ export const ENTERPRISE_EDITION: ProductEdition = {
   APP_VERSION: '1.0.1',
   APP_PHASE: 'Phase 3',
   PRODUCT_CATEGORY: 'Statistical Workspace',
-  ENGINE_NAME: 'Sigrdrifa Engine',
+  ENGINE_NAME: 'Statistical Engine',
   ENGINE_VERSION: 'v1.0',
   BRAND_NAME: '',
   SLOGAN: '',

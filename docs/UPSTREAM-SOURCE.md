@@ -1,4 +1,4 @@
-# Statelia / SigmaWorks: one common upstream
+# Statelia: common upstream
 
 `HyangDan2/PKPilot0018` is the canonical source for the statistics engine,
 workspace, model lifecycle, charts/export, and tutorial behavior. The shared
@@ -25,7 +25,7 @@ are implemented and tested here, not copied from downstream editions.
 4. Run the downstream checks against the exact staged artifact, then promote
    its pin. Roll back by reverting the pin, not by carrying inverse patches.
    Statelia production and beta have separate rollout pins and storage
-   namespaces. SigmaWorks has its own internal distribution approval.
+   namespaces. The private downstream has its own internal distribution approval.
 
 The qualification workflow publishes a source archive, digest, and JSON
 provenance after its gates pass. The artifact is retained for 90 days;

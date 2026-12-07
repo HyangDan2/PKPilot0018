@@ -3,7 +3,7 @@
 > **작업지시**: WO-FINAL-002 "Final RC Corrective Review"  
 > **기준선**: `d88f012` (`fix/phase3-final-stabilization`, PR #35)  
 > **일자**: 2026-11-25  
-> **제약**: 신규 기능·아키텍처 변경 없음. 테스트 삭제·skip·허용오차 확대 없음. 정식 Release 발행·`PKPilot0018E0001` 생성 없음.
+> **제약**: 신규 기능·아키텍처 변경 없음. 테스트 삭제·skip·허용오차 확대 없음. 정식 Release 발행·the private downstream repository 생성 없음.
 
 ## 0. 준수 사항
 
@@ -207,4 +207,4 @@ cd release/v1.0.0-rc.1 && sha256sum -c SHA256SUMS.txt
 - Q-06의 “PR #35에서 배포 없이 전체 게이트”는 run `45500479639`로 **실행·통과**했다. 이 워크플로는 PR에서 Pages 업로드·배포를 하지 않는다(배포 job skipped).
 - GitHub Actions는 이 세션에서 직접 트리거만 했고, 결과는 위 run ID의 로그가 단일 출처다. 로컬 실행과 CI 실행의 수치는 일치한다.
 - 브라우저 stage1·stage3는 이 호스트에서 재실행하지 않았다 — Linux CI 실행이 판정 근거이며 §7.3에 수치를 기록했다.
-- 정식 Release 발행, 태그 생성, `PKPilot0018E0001` 생성은 하지 않았다.
+- 정식 Release 발행, 태그 생성, the private downstream repository 생성은 하지 않았다.

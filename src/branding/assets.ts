@@ -13,47 +13,27 @@
 
 /// <reference types="vite/client" />
 
-import { EDITION } from '../config/product';
+type Role = 'splash' | 'symbol' | 'wordmark' | 'engine' | 'owner';
 
-const ARTWORK = import.meta.glob('./*.{webp,png,jpg,jpeg,svg}', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>;
+const artwork = import.meta.env.VITE_EDITION === 'enterprise'
+  ? import.meta.glob('./enterprise-*.{webp,png,jpg,jpeg,svg}', { eager: true, query: '?url', import: 'default' })
+  : import.meta.glob(['./*.{webp,png,jpg,jpeg,svg}', '!./enterprise-*'], { eager: true, query: '?url', import: 'default' });
 
-export type BrandAssetName =
-  | 'statelia-splash.webp'
-  | 'statelia-splash.png'
-  | 'statelia-symbol.png'
-  | 'statelia-logo.png'
-  | 'sigrdrifa-engine-logo.png'
-  | 'hd2lab-logo.png';
+const assetNames: Record<Role, string[]> = import.meta.env.VITE_EDITION === 'enterprise' ? {
+  splash: ['enterprise-splash.webp', 'enterprise-splash.png', 'enterprise-splash.jpg'],
+  symbol: ['enterprise-symbol.svg', 'enterprise-symbol.png'],
+  wordmark: ['enterprise-wordmark.svg', 'enterprise-wordmark.png'],
+  engine: ['enterprise-engine.svg', 'enterprise-engine.png'],
+  owner: ['enterprise-owner.svg', 'enterprise-owner.png'],
+} : {
+  splash: ['statelia-splash.webp', 'statelia-splash.png'],
+  symbol: ['statelia-symbol.png'],
+  wordmark: ['statelia-logo.png'],
+  engine: ['sigrdrifa-engine-logo.png'],
+  owner: ['hd2lab-logo.png'],
+};
 
-/** URL of one official file, or `undefined` while it has not been supplied. */
-export function brandAsset(name: BrandAssetName): string | undefined {
-  return ARTWORK[`./${name}`];
-}
-
-/** The first of several accepted file names (e.g. webp, then png). */
-export function firstBrandAsset(...names: BrandAssetName[]): string | undefined {
-  for (const name of names) {
-    const url = brandAsset(name);
-    if (url) return url;
-  }
-  return undefined;
-}
-
-/** Resolve an edition's own asset; an enterprise build never falls back to a
- * different product's artwork. Private files are supplied only at packaging. */
-export function editionBrandAsset(role: 'splash' | 'symbol' | 'wordmark' | 'engine' | 'owner'): string | undefined {
-  if (EDITION === 'enterprise') {
-    return ['webp', 'png', 'svg', 'jpg', 'jpeg'].map((ext) => ARTWORK[`./enterprise-${role}.${ext}`]).find(Boolean);
-  }
-  switch (role) {
-    case 'splash': return firstBrandAsset('statelia-splash.webp', 'statelia-splash.png');
-    case 'symbol': return firstBrandAsset('statelia-symbol.png');
-    case 'wordmark': return firstBrandAsset('statelia-logo.png');
-    case 'engine': return firstBrandAsset('sigrdrifa-engine-logo.png');
-    case 'owner': return firstBrandAsset('hd2lab-logo.png');
-  }
+/** Missing art degrades to text; an edition never borrows the other edition's artwork. */
+export function editionBrandAsset(role: Role): string | undefined {
+  return assetNames[role].map((name) => artwork[`./${name}`] as string | undefined).find(Boolean);
 }

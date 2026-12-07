@@ -190,5 +190,5 @@ git checkout main && git merge --ff-only feat/statelia-branding && git push orig
 ## 이 문서가 하지 않는 일
 
 - `main` 병합, Release 게시, 허브 배포를 **대신 실행하지 않는다** — 각 단계는 PO 승인 뒤에 실행한다.
-- 사내 에디션(`SigmaWorks`/Enterprise)의 브랜드·배포 경로를 건드리지 않는다.
+- 사내 에디션(Enterprise)의 브랜드·배포 경로를 건드리지 않는다.
 - 통계 엔진·분석 결과·프로젝트 스키마를 바꾸지 않는다.

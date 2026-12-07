@@ -5,7 +5,7 @@
    path, storage namespace and whether it may reach external services. The
    default build is the public HD2Lab Statelia and keeps the behaviour,
    storage keys and project schema of the previous builds. A derivative build
-   (PKPilot0018E0001) selects the enterprise edition and supplies its own
+   (maintained separately) selects the enterprise edition and supplies its own
    brand without touching the statistical engine.
 
    The edition is chosen at build time with VITE_EDITION=enterprise; anything
