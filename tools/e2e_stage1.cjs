@@ -313,15 +313,23 @@ async function partMenus(browser) {
   const initialText = await textType.getAttribute('aria-checked');
   check('data type menu marks the inferred text type after mixed clipboard paste',
     initialNumeric === 'false' && initialText === 'true', `numeric=${initialNumeric}, text=${initialText}`);
-  await numeric.click();
-  await page.click('[data-testid=ws-colhead-C2]', { button: 'right' });
+  await page.keyboard.press('Escape');
+
+  // A separate blank column exercises deliberate user changes without touching
+  // the mixed-paste fixture or discarding its nonnumeric values.
+  await page.click('[data-testid=ws-colhead-C3]', { button: 'right' });
+  await page.waitForSelector('[data-testid=ctx-menu]');
+  await page.hover('[data-testid=ctx-item-col-type]');
+  await page.waitForSelector('[data-testid=ctx-submenu-col-type]');
+  await textType.click();
+  await page.click('[data-testid=ws-colhead-C3]', { button: 'right' });
   await page.waitForSelector('[data-testid=ctx-menu]');
   await page.hover('[data-testid=ctx-item-col-type]');
   await page.waitForSelector('[data-testid=ctx-submenu-col-type]');
   const changedNumeric = await numeric.getAttribute('aria-checked');
   const changedText = await textType.getAttribute('aria-checked');
-  check('data type menu marks explicit change to numeric',
-    changedNumeric === 'true' && changedText === 'false', `numeric=${changedNumeric}, text=${changedText}`);
+  check('data type menu marks explicit change to text',
+    changedNumeric === 'false' && changedText === 'true', `numeric=${changedNumeric}, text=${changedText}`);
   await page.keyboard.press('Escape');
 
   // row menu: insert above / delete
