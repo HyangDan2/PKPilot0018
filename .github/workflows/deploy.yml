@@ -85,6 +85,43 @@ jobs:
           path: release/
           retention-days: 30
 
+      # Publish a verified beta snapshot below, never in place of the stable build.
+      - name: Check out pinned beta preview
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          ref: ecc610e794549daf471efc406ef7b4c572072dae
+          path: beta-preview-src
+          persist-credentials: false
+
+      - name: Build beta under the Pages beta path
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: beta-preview-src
+        env:
+          VITE_BASE_PATH: /PKPilot0018/beta/
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build -- --outDir ../dist/beta --emptyOutDir
+
+      - name: Check stable and beta coexist in the Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          STATELIA_SITE: http://127.0.0.1:4179/PKPilot0018/
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          site="$(mktemp -d)"
+          ln -s "$GITHUB_WORKSPACE/dist" "$site/PKPilot0018"
+          python -m http.server 4179 --bind 127.0.0.1 --directory "$site" &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$site"' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS -o /dev/null "$STATELIA_SITE"; then break; fi
+            sleep 1
+          done
+          node beta-preview-src/tools/e2e_beta_pages.cjs
+
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
