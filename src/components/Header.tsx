@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Lang, Settings } from '../types';
 import { t } from '../lib/i18n';
-import { PRODUCT, PRODUCT_SHORT_NAME } from '../config/product';
+import { EDITION, PRODUCT, PRODUCT_SHORT_NAME } from '../config/product';
 import { IconCheck, IconDots, IconDownload, IconExternal, IconLayout, IconMoon, IconPlus, IconSun } from './Icons';
+import { editionBrandAsset } from '../branding/assets';
 import type { LayoutPresetId } from '../lib/layout';
 import { LAYOUT_PRESETS } from '../lib/layout';
 import { WORKSPACE_LAYOUTS, layoutUnavailableKey, type EffectiveLayout, type WorkspaceLayout } from '../lib/workspace';
@@ -17,9 +18,10 @@ export function brandLabel(lang: Lang): string {
 
 export function Brand({ lang }: { lang: Lang }) {
   const label = brandLabel(lang);
+  const symbol = EDITION === 'enterprise' ? editionBrandAsset('symbol') : undefined;
   return (
     <div className="brand" data-testid="brand" aria-label={label} title={label}>
-      <span className="brand-mark" aria-hidden><span className="mark" /></span>
+      {symbol ? <img className="brand-symbol" src={symbol} alt="" data-testid="brand-symbol" /> : <span className="brand-mark" aria-hidden><span className="mark" /></span>}
     </div>
   );
 }
@@ -28,6 +30,13 @@ export function Brand({ lang }: { lang: Lang }) {
  *  It sits at the top of Help ▸ About, waiting for the visitor who asks what the
  *  workspace is, instead of eating the header on every screen. */
 export function BrandBanner({ lang }: { lang: Lang }) {
+  const wordmark = EDITION === 'enterprise' ? editionBrandAsset('wordmark') : undefined;
+  if (wordmark) return (
+    <div className="about-brand" data-testid="about-brand" aria-label={brandLabel(lang)}>
+      <img className="about-wordmark" data-testid="about-wordmark" src={wordmark} alt={PRODUCT.APP_NAME} />
+      <span className="brand-badge">{PRODUCT.EDITION_LABEL ?? PRODUCT.PRODUCT_CATEGORY}</span>
+    </div>
+  );
   return (
     <div className="about-brand" data-testid="about-brand" aria-label={brandLabel(lang)}>
       <span className="brand-mark" aria-hidden><span className="mark" /></span>

@@ -3,7 +3,7 @@ import { t } from '../lib/i18n';
 import { PRODUCT } from '../config/product';
 import { aboutCategoryLine, aboutVersionLine } from '../lib/appInfo';
 import { BUILD_COMMIT, BUILD_VERSION, buildDateLabel } from '../config/buildInfo';
-import { firstBrandAsset } from '../branding/assets';
+import { editionBrandAsset } from '../branding/assets';
 import { BrandBanner } from './Header';
 import { IconExternal } from './Icons';
 
@@ -23,9 +23,9 @@ const FEATURES = ['about.feature.stat', 'about.feature.spc', 'about.feature.doe'
  * feature names and the wording around them live in this file.
  */
 export function AboutPanel({ lang }: Props) {
-  const symbol = firstBrandAsset('statelia-symbol.png');
-  const engineLogo = firstBrandAsset('sigrdrifa-engine-logo.png');
-  const ownerLogo = firstBrandAsset('hd2lab-logo.png');
+  const symbol = editionBrandAsset('symbol');
+  const engineLogo = editionBrandAsset('engine');
+  const ownerLogo = editionBrandAsset('owner');
 
   return (
     <div className="help-body about-panel" data-testid="about-panel">
@@ -57,6 +57,8 @@ export function AboutPanel({ lang }: Props) {
         <table className="about-build">
           <tbody>
             <tr><th>{t(lang, 'about.buildVersion')}</th><td>v{BUILD_VERSION} · {PRODUCT.APP_PHASE} · {PRODUCT.EDITION_ID}</td></tr>
+            {PRODUCT.ORGANIZATION && <tr><th>{t(lang, 'about.organization')}</th><td>{[PRODUCT.ORGANIZATION, PRODUCT.SQUAD].filter(Boolean).join(' · ')}</td></tr>}
+            {PRODUCT.DISTRIBUTION_ID && <tr><th>{t(lang, 'about.distribution')}</th><td>{[PRODUCT.DISTRIBUTION, PRODUCT.DISTRIBUTION_ID].filter(Boolean).join(' · ')}</td></tr>}
             <tr><th>{t(lang, 'about.commit')}</th><td className="mono-note" data-testid="about-commit">{BUILD_COMMIT}</td></tr>
             <tr><th>{t(lang, 'about.releaseDate')}</th><td className="mono-note">{buildDateLabel()}</td></tr>
             <tr><th>{t(lang, 'about.licenses')}</th><td>{t(lang, 'about.licensesValue')}</td></tr>

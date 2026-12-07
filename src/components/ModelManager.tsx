@@ -34,6 +34,7 @@ interface Props {
   onPickChange: (ids: string[]) => void;
   optimizerBlock: string | null;
   onOptimize: (modelIds: string[]) => void;
+  onProfiler?: (models: StoredModel[]) => void;
 }
 
 interface PredictionState {
@@ -58,7 +59,7 @@ function staleLabel(lang: Lang, report: ReturnType<typeof modelStaleness>): { te
 }
 
 export function ModelManager({
-  lang, models, worksheets, activeSheetId, onClose, onRename, onDuplicate, onDelete, onRefit, onContour, onSurface, onOverlaid, pickedIds, onPickChange, optimizerBlock, onOptimize,
+  lang, models, worksheets, activeSheetId, onClose, onRename, onDuplicate, onDelete, onRefit, onContour, onSurface, onOverlaid, pickedIds, onPickChange, optimizerBlock, onOptimize, onProfiler,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openActionsId, setOpenActionsId] = useState<string | null>(null);
@@ -360,6 +361,14 @@ export function ModelManager({
                     >
                       {t(lang, 'model.followup.surface')}
                     </button>
+                    {onProfiler && (
+                      <button type="button" className="btn" data-testid="mm-profiler"
+                        disabled={!selected.predictors.some((p) => p.kind === 'numeric') || staleness?.state === 'missing-data'}
+                        onClick={() => onProfiler([selected])}
+                        title={t(lang, 'model.followup.profilerHint')}>
+                        {t(lang, 'model.followup.profiler')}
+                      </button>
+                    )}
                   </div>
                   {previewSurface && (
                     <p className="mono-note" data-testid="mm-surface-preview">

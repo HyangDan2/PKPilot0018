@@ -47,13 +47,13 @@ function startStaticServer() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
 }
 
-async function openPage(browser) {
+async function openPage(browser, target = ACTIVE_BASE) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1100 }, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push('pageerror: ' + error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push('console: ' + message.text()); });
-  await page.goto(ACTIVE_BASE, { waitUntil: 'networkidle' });
+  await page.goto(target, { waitUntil: 'networkidle' });
   await page.waitForSelector('[data-testid=menubar]');
   return { ctx, page, errors };
 }
@@ -191,6 +191,54 @@ async function fillFactorial(page, response, factors, order, edit) {
     check('the ten-step reduction tutorial is in the library', card > 0);
     await page.click('[data-testid=tutorial-library-close]');
     await page.waitForTimeout(200);
+
+    /* ── F. model lifecycle and three optimizer-independent entry points ── */
+    const lifecycle = await openPage(browser, local ? ACTIVE_BASE.replace("127.0.0.1", "localhost") : ACTIVE_BASE);
+    const lp = lifecycle.page;
+    const manager = async () => {
+      await lp.getByTestId('menu-stat').click();
+      await lp.getByTestId('menu-item-modelManager').click();
+      return lp.getByTestId('model-manager');
+    };
+    const fit = async (order, autosave = true) => {
+      await openAnalysis(lp, 'doeanalyze');
+      await fillFactorial(lp, 'C7', ['C4', 'C5', 'C6'], order);
+      const option = lp.getByTestId('dialog-auto-save-model').locator('input');
+      if (autosave) {
+        if (!await option.isChecked()) await option.check();
+      } else await option.uncheck();
+      await run(lp);
+    };
+    const closeProfiler = async () => {
+      await lp.getByTestId('profiler').waitFor();
+      const rows = await lp.getByTestId('prof-row').count();
+      await lp.getByTestId('prof-close').click();
+      return rows;
+    };
+    await sample(lp, 'doe-pooled');
+    await fit('3', false);
+    const mm = await manager();
+    check('ordinary fit with auto-save off leaves the registry empty', await mm.getByTestId('mm-empty').isVisible());
+    await mm.getByTestId('mm-close').click();
+    await fit('3');
+    await manager();
+    const saved = mm.getByTestId('mm-item');
+    const modelId = await saved.getAttribute('data-model-id');
+    check('ordinary fit automatically creates exactly one model', Boolean(modelId) && await saved.count() === 1);
+    await mm.getByTestId('mm-close').click();
+    await fit('2');
+    await manager();
+    check('repeated ordinary fit upserts the same unprotected slot', await saved.count() === 1 && await saved.getAttribute('data-model-id') === modelId);
+    await mm.getByTestId('mm-details-toggle').click();
+    await mm.getByTestId('mm-profiler').click();
+    check('Model Manager opens the profiler before running the optimizer', await closeProfiler() === 1);
+    await lp.getByTestId('card-model-profiler').first().click();
+    check('the analysis card opens the profiler without the optimizer', await closeProfiler() === 1);
+    await lp.getByTestId('menu-stat').click();
+    await lp.getByRole('menuitem', { name: 'DOE', exact: true }).first().hover();
+    await lp.getByTestId('menu-item-predictionProfiler').click();
+    check('the DOE menu opens the profiler without the optimizer', await closeProfiler() >= 1);
+    check('no errors while exercising ordinary model lifecycle', lifecycle.errors.filter((message) => !/favicon|manifest|ResizeObserver/i.test(message)).length === 0);
 
     const fatal = errors.filter((message) => !/favicon|manifest|ResizeObserver/i.test(message));
     check('no page errors during the run', fatal.length === 0, fatal.slice(0, 2).join(' | '));

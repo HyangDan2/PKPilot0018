@@ -41,7 +41,7 @@ jobs:
             sleep 1
           done
           node tools/e2e_uat_toolbar.cjs
-      - name: Manual DOE error pooling and model hierarchy
+      - name: DOE pooling, model hierarchy and direct profiler
         run: OUT="$RUNNER_TEMP/doe-pooling" node tools/e2e_phase3f.cjs
       - name: Tutorial auto-save and optimizer handoff
         env:
@@ -50,6 +50,8 @@ jobs:
       - run: npm run qa:force-exit
       - name: Graph layout UX and portable export
         run: npm run build:portable && node tools/e2e_uat_graph_export.cjs
+      - name: Offline Excel clipboard import
+        run: node tools/e2e_uat_clipboard.cjs
       - name: Package the verified canonical source
         run: |
           set -euo pipefail

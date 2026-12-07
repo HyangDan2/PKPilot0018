@@ -1,7 +1,7 @@
 {
   "name": "pkpilot0018",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Statelia — HD2Lab statistical engineering suite for the browser, powered by Sigrdrifa Engine",
   "scripts": {
