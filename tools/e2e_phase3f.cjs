@@ -14,7 +14,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 
-const { chromium, executablePath: CHROME, browserEnv } = require('./browser_env.cjs');
+const { launchBrowser } = require('./e2e_browser.cjs');
 
 const BASE = process.env.BASE || 'http://127.0.0.1:4190/PKPilot0018/';
 const SERVE = process.env.SERVE !== '0';
@@ -28,15 +28,6 @@ function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
   console.log(`[${ok ? 'PASS' : 'FAIL'}] ${name}${detail ? ' — ' + detail : ''}`);
   if (!ok) process.exitCode = 1;
-}
-
-function launchArgs() {
-  return {
-    headless: true,
-    executablePath: CHROME,
-    env: browserEnv,
-    args: ['--single-process', '--no-zygote', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  };
 }
 
 function startStaticServer() {
@@ -125,7 +116,7 @@ async function fillFactorial(page, response, factors, order, edit) {
 (async () => {
   const local = await startStaticServer();
   if (local) ACTIVE_BASE = `http://127.0.0.1:${local.port}/PKPilot0018/`;
-  const browser = await chromium.launch(launchArgs());
+  const { browser } = await launchBrowser();
   const { page, errors } = await openPage(browser);
 
   try {
