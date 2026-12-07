@@ -221,14 +221,15 @@ function readFloatSizes(): FloatSizes {
 }
 
 function readSettings(): Settings {
+  const initialTheme = PRODUCT.DEFAULT_THEME ?? 'light';
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null') as Partial<Settings> | null;
     return {
-      theme: raw?.theme === 'dark' ? 'dark' : 'light',
+      theme: raw?.theme === 'dark' || raw?.theme === 'light' ? raw.theme : initialTheme,
       lang: raw?.lang === 'ko' ? 'ko' : 'en',
     };
   } catch {
-    return { theme: 'light', lang: 'en' };
+    return { theme: initialTheme, lang: 'en' };
   }
 }
 

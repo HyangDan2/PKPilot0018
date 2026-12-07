@@ -64,7 +64,7 @@ export function projectFileName(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
-  return `${PRODUCT.EXPORT_FILE_PREFIX}-${y}-${m}-${d}.sigrun.json`;
+  return `${PRODUCT.EXPORT_FILE_PREFIX}-${y}-${m}-${d}${PRODUCT.PROJECT_EXTENSION ?? '.sigrun.json'}`;
 }
 
 /** The picker accepts new, legacy and plain JSON projects, plus a native .mpx

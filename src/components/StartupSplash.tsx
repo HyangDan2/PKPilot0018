@@ -3,7 +3,7 @@ import type { Lang } from '../types';
 import { t } from '../lib/i18n';
 import { PRODUCT, PRODUCT_SHORT_NAME } from '../config/product';
 import { aboutEngineLine } from '../lib/appInfo';
-import { firstBrandAsset } from '../branding/assets';
+import { editionBrandAsset } from '../branding/assets';
 
 /** How long the splash is shown at least (WO-B03: about 1.2 s). */
 export const SPLASH_MIN_MS = 1200;
@@ -33,8 +33,8 @@ interface Props {
  */
 export function StartupSplash({ lang, phase, error, onRetry }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
-  const artwork = imageFailed ? undefined : firstBrandAsset('statelia-splash.webp', 'statelia-splash.png');
-  const symbol = imageFailed ? undefined : firstBrandAsset('statelia-symbol.png');
+  const artwork = imageFailed ? undefined : editionBrandAsset('splash');
+  const symbol = imageFailed ? undefined : editionBrandAsset('symbol');
 
   return (
     <div

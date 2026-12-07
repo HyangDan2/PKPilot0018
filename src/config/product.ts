@@ -66,6 +66,18 @@ export interface ProductEdition {
   DESCRIPTION: string;
   /** Absolute OG image URL, empty when the deployment has no public address. */
   OG_IMAGE: string;
+  /** Optional edition-owned identity and token skin; no change to shared UI. */
+  TITLE?: string;
+  EDITION_LABEL?: string;
+  ORGANIZATION?: string;
+  SQUAD?: string;
+  DISTRIBUTION?: string;
+  DISTRIBUTION_ID?: string;
+  FOOTER_NOTICE?: string;
+  DEFAULT_THEME?: 'light' | 'dark';
+  SKIN?: string;
+  PROJECT_EXTENSION?: string;
+
 }
 
 export const EDITION: EditionId = import.meta.env.VITE_EDITION === 'enterprise' ? 'enterprise' : 'public';

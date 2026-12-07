@@ -26,7 +26,7 @@ import {
 import { STORAGE_KEY, STORAGE_KEYS_IN_USE, namespacedKey } from '../src/config/storageNamespace';
 import { normalizeBasePath, resolveBasePath } from '../src/config/basePath';
 import { buildYearFrom } from '../src/config/buildYear';
-import { APP_PHASE, APP_VERSION, aboutVersionLine, statusBarLabel } from '../src/lib/appInfo';
+import { APP_PHASE, APP_VERSION, aboutVersionLabel, aboutVersionLine, statusBarLabel } from '../src/lib/appInfo';
 import { WORKSPACE_KEY } from '../src/lib/workspace';
 import { CUSTOM_STYLE_STORAGE_KEY } from '../src/lib/chartStyles';
 import { AUTOSAVE_STORAGE_KEY } from '../src/lib/db';
@@ -120,8 +120,9 @@ describe('WO-04 · version, year and base path', () => {
   it('takes the version from package.json', () => {
     expect(APP_VERSION).toBe(pkg.version);
     expect(PRODUCT.APP_VERSION).toBe(pkg.version);
-    expect(aboutVersionLine('en')).toBe(`Statelia v${pkg.version}`);
-    expect(aboutVersionLine('ko')).toBe(`스타텔리아 v${pkg.version}`);
+    expect(aboutVersionLabel('1.0.1')).toBe('V 1.01');
+    expect(aboutVersionLine('en')).toBe(`Statelia ${aboutVersionLabel(pkg.version)}`);
+    expect(aboutVersionLine('ko')).toBe(`스타텔리아 ${aboutVersionLabel(pkg.version)}`);
   });
 
   it('reads the build year from a fixed clock when one is given', () => {

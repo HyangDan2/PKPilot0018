@@ -28,10 +28,13 @@ export const APP_EDITION = PRODUCT.EDITION_ID;
  * WO-B04 states `Statelia v1.0.0`; the stage and the build year live in the
  * build-information table below it, so this line stays the product's name.
  */
+export function aboutVersionLabel(version: string): string {
+  const compactPatch = /^(\d+)\.(\d)\.(\d)$/.exec(version);
+  return compactPatch ? `V ${compactPatch[1]}.${compactPatch[2]}${compactPatch[3]}` : `V ${version}`;
+}
+
 export function aboutVersionLine(lang: 'en' | 'ko'): string {
-  return lang === 'ko'
-    ? `${PRODUCT.APP_NAME_LOCAL} v${APP_VERSION}`
-    : `${PRODUCT_SHORT_NAME} v${APP_VERSION}`;
+  return `${lang === 'ko' ? PRODUCT.APP_NAME_LOCAL : PRODUCT_SHORT_NAME} ${aboutVersionLabel(APP_VERSION)}`;
 }
 
 /** `Statelia v1.0.0 · Statistical Engineering Suite` under the About banner. */

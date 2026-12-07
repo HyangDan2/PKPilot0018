@@ -609,8 +609,8 @@ describe('[F-15] the About panel states the real version', () => {
     const info = await import('../src/lib/appInfo');
     expect(info.APP_VERSION).toBe(pkg.version);
     expect(info.APP_PHASE).toBe('Phase 3');
-    expect(info.aboutVersionLine('ko')).toBe(`스타텔리아 v${info.APP_VERSION}`);
-    expect(info.aboutVersionLine('en')).toBe(`Statelia v${info.APP_VERSION}`);
+    expect(info.aboutVersionLine('ko')).toBe(`스타텔리아 ${info.aboutVersionLabel(pkg.version)}`);
+    expect(info.aboutVersionLine('en')).toBe(`Statelia ${info.aboutVersionLabel(pkg.version)}`);
     // WO-B04: the stage is stated in the build-information table, not the
     // product line; it still comes from the build record.
     expect(info.APP_PHASE).toBe('Phase 3');

@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './edition-skin.css';
 
 /* ─────────────────────────────────────────────────────────────────────────
    HD2Lab Statelia — workspace shell
@@ -2506,3 +2507,7 @@ body:has(.gl-modal) .toast-wrap .toast:not(:last-child) { display: none; }
 .tut-model-readiness li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; min-height: 30px; padding: 4px 0; border-top: 1px solid var(--border-soft); font-size: 12px; }
 .tut-model-readiness li button { white-space: nowrap; }
 .tut-model-ok { color: var(--ok); }
+
+/* Optional build-supplied edition marks; the public header is unchanged. */
+.brand-symbol { display: block; width: 30px; height: 30px; object-fit: contain; }
+.about-wordmark { display: block; width: min(190px, 45vw); max-height: 64px; object-fit: contain; }
