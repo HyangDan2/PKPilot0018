@@ -2,7 +2,7 @@ name: Qualify common Statelia upstream
 
 on:
   push:
-    branches: [integration/upstream-hotfixes]
+    branches: [integration/upstream-hotfixes, qualification/doe-pooling]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,8 @@ jobs:
             sleep 1
           done
           node tools/e2e_uat_toolbar.cjs
+      - name: Manual DOE error pooling and model hierarchy
+        run: OUT="$RUNNER_TEMP/doe-pooling" node tools/e2e_phase3f.cjs
       - name: Tutorial auto-save and optimizer handoff
         env:
           ONLY: tutorial-rsm-001

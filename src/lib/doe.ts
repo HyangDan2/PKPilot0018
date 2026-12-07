@@ -8,9 +8,9 @@
 
 import type { Column, Worksheet } from '../types';
 import { makeWorksheet } from './datasets';
-import type { ModelFactor } from './glm';
-import { fitGlm, type GlmResult } from './glm';
+import { fitGlm, type GlmResult, type ModelFactor, type ModelTerm } from './glm';
 import type { ModelFactor as Factor } from './glm';
+import { fitWithPooling, saturatedReport, type PoolingResult, type SaturatedReport } from './errorPooling';
 import { mulberry32 } from './random';
 import { mean } from './stats';
 
@@ -133,48 +133,186 @@ export interface EffectRow {
   p: number;
 }
 
+export interface FactorialFactorCoding {
+  name: string;
+  kind: 'numeric' | 'categorical';
+  /** True when the factor is 2-level (or 2-level + center point), so effect = 2 * coded coef is valid. */
+  isTwoLevel: boolean;
+  /** True when a 2-level numeric factor also includes center point(s) at (min + max) / 2. */
+  hasCenterPoints: boolean;
+  levelCount: number;
+  center?: number;
+  halfRange?: number;
+}
+
 export interface FactorialAnalysis {
   glm: GlmResult;
   effects: EffectRow[];
   factorNames: string[];
+  /** Coded factors actually fed into the GLM engine (numeric 2-level factors scaled to [-1, +1]). */
+  codedFactors: ModelFactor[];
+  /** Per-factor coding metadata (center, halfRange, 2-level/center-point/multi-level classification). */
+  codings: FactorialFactorCoding[];
+  /** Present when terms were moved to error (WO-3F-03). */
+  pooling?: PoolingResult;
+  /** Present when the design leaves no residual df (WO-3F-06). */
+  saturated?: SaturatedReport;
+}
+
+/**
+ * Code factorial factors to [-1, +1] on valid complete-case rows (WO-RC-FINAL-01 RC-02).
+ * - 2-level numeric factors (-1/+1, 0/1, 30/50, etc.) and 2-level + center point
+ *   factors are transformed via x_coded = (x - center) / halfRange so that
+ *   effect = 2 * coef is unit-invariant.
+ * - Multi-level (>2 non-center levels) numeric or >2-level categorical factors
+ *   are flagged with `isTwoLevel = false` so 2*coef is never blindly applied.
+ */
+export function codeFactorialFactors(
+  y: (number | null)[],
+  factors: ModelFactor[],
+): { codedFactors: ModelFactor[]; codings: FactorialFactorCoding[] } {
+  const n = y.length;
+  const validRows: number[] = [];
+  for (let r = 0; r < n; r += 1) {
+    const yv = y[r];
+    if (typeof yv !== 'number' || !Number.isFinite(yv)) continue;
+    let ok = true;
+    for (const f of factors) {
+      const v = f.values[r];
+      if (f.kind === 'numeric') {
+        if (typeof v !== 'number' || !Number.isFinite(v)) { ok = false; break; }
+      } else if (v === null || v === undefined || String(v).trim() === '') {
+        ok = false; break;
+      }
+    }
+    if (ok) validRows.push(r);
+  }
+
+  const codings: FactorialFactorCoding[] = [];
+  const codedFactors: ModelFactor[] = factors.map((f) => {
+    if (f.kind === 'categorical') {
+      const levels = new Set<string>();
+      for (const r of validRows) levels.add(String(f.values[r]));
+      codings.push({
+        name: f.name,
+        kind: 'categorical',
+        isTwoLevel: levels.size === 2,
+        hasCenterPoints: false,
+        levelCount: levels.size,
+      });
+      return f;
+    }
+    const vals: number[] = [];
+    for (const r of validRows) vals.push(f.values[r] as number);
+    if (!vals.length) {
+      codings.push({ name: f.name, kind: 'numeric', isTwoLevel: false, hasCenterPoints: false, levelCount: 0 });
+      return f;
+    }
+    const sorted = [...vals].sort((a, b) => a - b);
+    const min = sorted[0];
+    const max = sorted[sorted.length - 1];
+    const halfRange = (max - min) / 2;
+    const center = (min + max) / 2;
+    if (!(halfRange > 0)) {
+      codings.push({ name: f.name, kind: 'numeric', isTwoLevel: false, hasCenterPoints: false, levelCount: 1, center, halfRange: 1 });
+      return f;
+    }
+    // Deduplicate numeric levels within floating tolerance relative to span.
+    const tol = 1e-6 * halfRange;
+    const distinct: number[] = [sorted[0]];
+    for (let i = 1; i < sorted.length; i += 1) {
+      if (Math.abs(sorted[i] - distinct[distinct.length - 1]) > tol) distinct.push(sorted[i]);
+    }
+    const isPureTwoLevel = distinct.length === 2;
+    const isTwoLevelWithCenter = distinct.length === 3 && Math.abs(distinct[1] - center) <= tol;
+    const isTwoLevel = isPureTwoLevel || isTwoLevelWithCenter;
+    codings.push({
+      name: f.name,
+      kind: 'numeric',
+      isTwoLevel,
+      hasCenterPoints: isTwoLevelWithCenter,
+      levelCount: distinct.length,
+      center,
+      halfRange,
+    });
+    const codedValues = f.values.map((v) => (typeof v === 'number' && Number.isFinite(v) ? (v - center) / halfRange : null));
+    return { ...f, values: codedValues };
+  });
+
+  return { codedFactors, codings };
+}
+
+export interface FactorialOptions {
+  /** Explicit model terms; omitted keeps main effects + interactions to `order`. */
+  terms?: ModelTerm[];
+  /** Term names moved to error and refitted out of the model. */
+  pooled?: string[];
+  allowZeroDf?: boolean;
 }
 
 /**
  * Analyze a 2-level factorial: main effects plus every interaction up to
- * `order`. Each 1-df term's effect is twice its coded coefficient.
+ * `order`. Numeric 2-level factors (including those with center points) are
+ * coded to [-1, +1] so each 1-df term's effect is twice its coded coefficient.
  */
-export function analyzeFactorial(y: (number | null)[], factors: ModelFactor[], order = 2): FactorialAnalysis {
+export function analyzeFactorial(
+  y: (number | null)[],
+  factors: ModelFactor[],
+  order = 2,
+  options: FactorialOptions = {},
+): FactorialAnalysis {
   const names = factors.map((f) => f.name);
-  const terms: { name: string; factors: string[] }[] = [];
-  const combos: string[][] = [];
-  const build = (start: number, current: string[]) => {
-    for (let i = start; i < names.length; i += 1) {
-      const next = [...current, names[i]];
-      if (next.length <= order) {
-        combos.push(next);
-        build(i + 1, next);
+  const terms: ModelTerm[] = options.terms ? [...options.terms] : [];
+  if (!options.terms) {
+    const combos: string[][] = [];
+    const build = (start: number, current: string[]) => {
+      for (let i = start; i < names.length; i += 1) {
+        const next = [...current, names[i]];
+        if (next.length <= order) {
+          combos.push(next);
+          build(i + 1, next);
+        }
       }
-    }
-  };
-  build(0, []);
-  combos.forEach((c) => terms.push({ name: c.join('×'), factors: c }));
-  const glm = fitGlm(y, factors, terms);
-  const effects: EffectRow[] = terms.map((term, ti) => {
+    };
+    build(0, []);
+    combos.forEach((c) => terms.push({ name: c.join('×'), factors: c }));
+  }
+  const { codedFactors, codings } = codeFactorialFactors(y, factors);
+  const codingByName = new Map(codings.map((c) => [c.name, c]));
+  const pooling = fitWithPooling(y, codedFactors, terms, options.pooled ?? [], { allowZeroDf: options.allowZeroDf ?? true });
+  const glm = pooling.fit;
+  const active = terms.filter((term) => !(options.pooled ?? []).includes(term.name));
+  const effects: EffectRow[] = active.map((term, ti) => {
     const start = glm.design.blockStart[ti];
+    const nextStart = glm.design.blockStart[ti + 1] ?? glm.labels.length;
+    const len = nextStart - start;
     const coef = glm.beta[start] ?? 0;
     const se = glm.se[start] ?? NaN;
     const tValue = glm.t[start] ?? NaN;
     const pValue = glm.p[start] ?? NaN;
+    const validTwoLevelTerm = len === 1 && term.factors.every((fn) => codingByName.get(fn)?.isTwoLevel === true);
     return {
       term: term.name,
-      effect: glm.design.blockSizes[ti] === 1 && term.factors.every((f) => factors.find((x) => x.name === f)?.kind === 'numeric') ? 2 * coef : 2 * coef,
+      effect: validTwoLevelTerm ? 2 * coef : NaN,
       coef,
       se,
       t: tValue,
       p: pValue,
     };
   });
-  return { glm, effects, factorNames: names };
+  const cells = new Set(glm.design.rows.map((row) => codedFactors.map((f) => String(f.values[row] ?? '')).join('|')));
+  const saturated = saturatedReport(glm, effects.map((effect) => ({ term: effect.term, effect: effect.effect })), {
+    replicated: glm.n > cells.size,
+  });
+  return {
+    glm,
+    effects,
+    factorNames: names,
+    codedFactors,
+    codings,
+    ...(options.pooled?.length ? { pooling } : {}),
+    saturated,
+  };
 }
 
 /* ── response surface ────────────────────────────────────────────────── */
@@ -198,6 +336,10 @@ export interface RsmAnalysis {
     outsideRegion: boolean;
   };
   quadratic: { name: string; coef: number }[];
+  pooling?: PoolingResult;
+  saturated?: SaturatedReport;
+  /** A pooled/excluded square term means the quadratic surface is incomplete. */
+  incompleteQuadratic?: boolean;
 }
 
 function jacobiEigen(matrix: number[][], iterations = 100): number[] {
@@ -252,25 +394,46 @@ function invertSmall(matrix: number[][]): number[][] | null {
   return M.map((row) => row.slice(n));
 }
 
-export function analyzeRsm(y: (number | null)[], factors: ModelFactor[], options: { alpha?: number } = {}): RsmAnalysis {
+export function analyzeRsm(
+  y: (number | null)[],
+  factors: ModelFactor[],
+  options: { alpha?: number; terms?: ModelTerm[]; pooled?: string[]; allowZeroDf?: boolean } = {},
+): RsmAnalysis {
   const names = factors.map((f) => f.name);
   const squares: ModelFactor[] = factors.map((f) => ({
     name: `${f.name}²`,
     kind: 'numeric',
     values: f.values.map((v) => (typeof v === 'number' ? v * v : null)),
   }));
-  const terms: { name: string; factors: string[] }[] = [];
-  names.forEach((name) => terms.push({ name, factors: [name] }));
-  squares.forEach((sq) => terms.push({ name: sq.name, factors: [sq.name] }));
-  for (let i = 0; i < names.length; i += 1) {
-    for (let j = i + 1; j < names.length; j += 1) {
-      terms.push({ name: `${names[i]}×${names[j]}`, factors: [names[i], names[j]] });
+  const terms: ModelTerm[] = options.terms ? [...options.terms] : [];
+  if (!options.terms) {
+    names.forEach((name) => terms.push({ name, factors: [name] }));
+    squares.forEach((sq) => terms.push({ name: sq.name, factors: [sq.name] }));
+    for (let i = 0; i < names.length; i += 1) {
+      for (let j = i + 1; j < names.length; j += 1) {
+        terms.push({ name: `${names[i]}×${names[j]}`, factors: [names[i], names[j]] });
+      }
     }
   }
-  const glm = fitGlm(y, [...factors, ...squares], terms);
+  const allFactors = [...factors, ...squares];
+  const pooling = fitWithPooling(y, allFactors, terms, options.pooled ?? [], { allowZeroDf: options.allowZeroDf ?? true });
+  const glm = pooling.fit;
+  const active = terms.filter((term) => !(options.pooled ?? []).includes(term.name));
+  // Adjusted (Type III) block SS via joint drop-block refits:
+  //   SS_block = SSE_reduced - SSE_full,  DF_block = Rank_full - Rank_reduced
+  // Pure quadratic terms (x_i²) are not mutually orthogonal even in a rotatable
+  // CCD, so summing individual Type III SS is mathematically incorrect.
   const blockSs = (predicate: (name: string) => boolean) => {
-    const chosen = glm.terms.filter((tt) => predicate(tt.name));
-    return { df: chosen.reduce((a, t) => a + t.df, 0), ss: chosen.reduce((a, t) => a + t.ssAdj, 0) };
+    const kept = active.filter((term) => !predicate(term.name));
+    if (kept.length === active.length) return { df: 0, ss: 0 };
+    if (kept.length === 0) {
+      return { df: Math.max(0, glm.rank - 1), ss: Math.max(0, glm.ssTotal - glm.sse) };
+    }
+    const reduced = fitGlm(y, allFactors, kept, { allowZeroDf: true });
+    return {
+      df: Math.max(0, glm.rank - reduced.rank),
+      ss: Math.max(0, reduced.sse - glm.sse),
+    };
   };
   const linear = blockSs((name) => names.includes(name));
   const square = blockSs((name) => name.endsWith('²'));
@@ -317,7 +480,9 @@ export function analyzeRsm(y: (number | null)[], factors: ModelFactor[], options
   }
   const BInv = invertSmall(B);
   let stationary: RsmAnalysis['stationary'];
-  if (BInv) {
+  const incompleteQuadratic = !names.every((name) => active.some((term) => term.name === name))
+    || !names.every((name) => active.some((term) => term.name === `${name}²`));
+  if (BInv && !incompleteQuadratic) {
     const point = new Array(k).fill(0);
     for (let i = 0; i < k; i += 1) {
       point[i] = -0.5 * BInv[i].reduce((a, v, j) => a + v * b[j], 0);
@@ -347,7 +512,10 @@ export function analyzeRsm(y: (number | null)[], factors: ModelFactor[], options
     pureError,
     lackOfFit,
     stationary,
-    quadratic: terms.map((term, ti) => ({ name: term.name, coef: beta[glm.design.blockStart[ti]] ?? 0 })),
+    quadratic: active.map((term, ti) => ({ name: term.name, coef: beta[glm.design.blockStart[ti]] ?? 0 })),
+    ...(options.pooled?.length ? { pooling } : {}),
+    saturated: saturatedReport(glm),
+    incompleteQuadratic,
   };
 }
 

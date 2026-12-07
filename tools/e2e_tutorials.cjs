@@ -402,7 +402,7 @@ async function main() {
   // Entry points: Help ▸ Tutorials, the Learn button and Sample Library → related tutorials.
   await openLibrary(page);
   const cards = await page.locator('[data-testid^=tut-card-]').count();
-  record('library lists twelve tutorials', cards === 12, `${cards} cards`);
+  record('library lists thirteen tutorials', cards === 13, `${cards} cards`);
   await page.locator('[data-testid=tutorial-search]').fill('optimization');
   const filtered = await page.locator('[data-testid^=tut-card-]').count();
   record('library search filters', filtered === 1, `${filtered} card for “optimization”`);
@@ -418,7 +418,7 @@ async function main() {
   await page.click('[data-testid=sample-library-open]');
   await page.waitForSelector('[data-testid=sample-library]', { timeout: 8000 });
   const samples = await page.locator('[data-testid^=sample-item-]').count();
-  record('sample library lists every dataset', samples === 8, `${samples} datasets`);
+  record('sample library lists every dataset', samples === 12, `${samples} datasets`);
   await shot(page, '02-sample-library');
   await page.click('[data-testid=sample-library-close]');
 
