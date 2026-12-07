@@ -210,6 +210,10 @@ async function handleAction(page, action, flagship = false) {
       if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return;
       await page.waitForSelector('[data-testid=optimizer]', { timeout: 8000 });
+      if (flagship) {
+        if (await page.getByTestId('model-manager').count()) throw new Error('Optimizer went through Model Manager');
+        record('flagship launches the optimizer directly from the tutorial', true);
+      }
       await page.click('[data-testid=opt-run]');
       await page.waitForFunction(() => {
         const run = document.querySelector('[data-testid=opt-run]');
@@ -301,28 +305,16 @@ async function runTutorial(page, tutorialId) {
       if (await currentStepId(page) !== 'fit-models' || await page.getByTestId('tut-fit-checklist').getAttribute('data-ready') !== '2') throw new Error('Next step did not restore fit progress');
       record('flagship step 3 keeps both fits when reviewing completed step 2 and going forward', true);
     }
-    if (tutorialId === 'tutorial-rsm-001' && step === 'store-models') {
+    if (tutorialId === 'tutorial-rsm-001' && (step === 'store-models' || step === 'contour')
+      && !attempts.has('automatic-model-check')) {
+      attempts.set('automatic-model-check', 1);
+      if (step === 'contour') await page.getByTestId('tut-prev').click();
       const list = page.getByTestId('tut-model-readiness');
-      if (await list.getAttribute('data-ready') === '0') {
-        if (await page.getByTestId('tut-next').isEnabled()) throw new Error('Next allowed without models');
-        await page.getByTestId('tut-prev').click();
-        if (await currentStepId(page) !== 'fit-models') throw new Error('Previous did not stay on completed fitting step');
-        await page.getByTestId('tut-next').click();
-        if (await currentStepId(page) !== 'store-models') throw new Error('Next did not return to storage');
-      }
-      for (let count = Number(await list.getAttribute('data-ready')); count < 4; count++) {
-        await list.getByTestId('tut-recover-model').first().click();
-        await page.locator('.out-card.focused').getByTestId('card-save-model').click();
-        await page.waitForFunction((want) => document.querySelector('[data-testid=tut-model-readiness]')?.getAttribute('data-ready') === String(want)
-          || (want === 4 && document.querySelector('[data-testid=tutorial-step]')?.getAttribute('data-step-id') === 'contour'), count + 1);
-        if (count === 0) {
-          await page.locator('.out-card.focused').getByTestId('card-save-model').click();
-          await page.getByTestId('tut-action-open-model-manager').click();
-          if (await page.getByTestId('mm-item').count() !== 1) throw new Error('Same fit saved twice');
-          await page.getByTestId('mm-close').click();
-        }
-      }
-      record('flagship resolves four missing saves by their result cards; previous/next stays put', true);
+      if (await list.getAttribute('data-ready') !== '4') throw new Error('Four models were not automatically available');
+      if (await page.getByTestId('tut-action-open-model-manager').count()
+        || await page.getByTestId('model-manager').count()
+        || await list.getByTestId('tut-recover-model').count()) throw new Error('Model Manager or manual saves were required');
+      record('flagship automatically saves all four eligible RSM fits without the Model Manager', true);
       if (await currentStepId(page) === 'store-models') await page.getByTestId('tut-next').click();
       step = await currentStepId(page);
       continue;

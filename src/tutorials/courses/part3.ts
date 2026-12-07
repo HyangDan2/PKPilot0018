@@ -417,13 +417,13 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
     },
     {
       id: 'store-models',
-      title: L('Step 4 · Store the models', '4단계 · 모형 저장'),
+      title: L('Step 4 · Check automatically saved models', '4단계 · 자동 저장 모형 확인'),
       instruction: L(
-        'Press “Save model” on each of the four RSM cards, then open the Model Manager. Each stored model must be an RSM with squared terms and R² above 0.9.',
-        'RSM 카드 네 개에서 각각 “Save model”을 누른 뒤 모형 관리자를 여십시오. 저장 모형은 제곱항이 있는 RSM이고 R²가 0.9를 넘어야 합니다.',
+        'Each qualifying RSM fit is saved automatically. The lesson checks all four responses before continuing. The Model Manager is not needed.',
+        '조건에 맞는 RSM을 적합하면 모형이 자동 저장됩니다. 튜토리얼이 네 반응을 확인하면 다음 단계로 이어집니다. 모형 관리자를 열 필요는 없습니다.',
       ),
       expected: L('Four stored RSM models named after their responses, all fresh.', '반응 이름을 가진 저장 RSM 모형 4개, 모두 최신 상태입니다.'),
-      action: { action: 'open-model-manager' },
+      action: { action: 'validate-result' },
       helpId: 'model-store',
       completion: 'validated',
       validation: {

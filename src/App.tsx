@@ -1217,6 +1217,12 @@ export default function App() {
       rememberChartConfigs(doc);
       focusDoc(doc);
       pushTutorialEvent('analysis-run', { analysisId: def.id, outputId: doc.id, values: { ...values } });
+      // Practice fits use the same registry and eligibility check as the charts
+      // and optimizer. Ordinary analysis keeps its existing save behavior.
+      if (practice && tutorialSession && def.id === 'rsmanalyze' &&
+          optimizationReadiness([...outputs, doc])?.some((row) => row.outputId === doc.id)) {
+        saveModelFromCard(doc, true);
+      }
       setLastDialog({ analysisId: def.id, values });
       setDialog(null);
       if (result.toastKey) toast(t(lang, result.toastKey, result.toastVars));
@@ -1299,22 +1305,22 @@ export default function App() {
   /* ── stored models (WO-02) ─────────────────────────────────────────── */
 
   /** Keep the fit an output card carries: named, dated and deduplicated. */
-  const saveModelFromCard = (output: OutputDoc) => {
+  const saveModelFromCard = (output: OutputDoc, silent = false) => {
     const draft = output.model;
     if (!draft) {
-      toast(t(lang, 'toast.modelNone'));
+      if (!silent) toast(t(lang, 'toast.modelNone'));
       return;
     }
     const existing = findEquivalentStoredModel(storedModels, draft);
     if (existing) {
-      toast(t(lang, 'toast.modelAlreadySaved', { name: existing.name }));
+      if (!silent) toast(t(lang, 'toast.modelAlreadySaved', { name: existing.name }));
       return;
     }
     const base = defaultModelName(draft);
     const model = createStoredModel(draft, uniqueModelName(storedModels, base));
     setStoredModels((prev) => [...prev, model]);
     pushTutorialEvent('model-saved', { modelId: model.id, name: model.name, response: model.response.name });
-    toast(t(lang, 'toast.modelSaved', { name: model.name }));
+    if (!silent) toast(t(lang, 'toast.modelSaved', { name: model.name }));
   };
 
   const renameModel = (id: string, name: string) => {
@@ -1953,7 +1959,7 @@ export default function App() {
     }]);
   };
 
-  const optimizationReadiness = () => {
+  const optimizationReadiness = (candidateOutputs = outputs) => {
     const tutorial = tutorialSession ? findTutorial(tutorialSession.tutorialId) : undefined;
     if (!tutorial) return null;
     const wanted = tutorial.steps.find((step) => step.action.optimizer)?.action.optimizer?.responses;
@@ -1969,7 +1975,7 @@ export default function App() {
     const sampleSheet = sampleEvent
       ? matchingSheets.find((ws) => ws.id === sampleEvent.payload.sheetId)
       : matchingSheets.length === 1 ? matchingSheets[0] : undefined;
-    return tutorialModelReadiness(rule, sampleSheet, storedModels, outputs);
+    return tutorialModelReadiness(rule, sampleSheet, storedModels, candidateOutputs);
   };
 
   const shouldPreserveTutorialStep = () => tutorialSession
