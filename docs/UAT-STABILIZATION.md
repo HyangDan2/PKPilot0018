@@ -49,3 +49,10 @@ Independent NumPy complete-case OLS matched the app for an intentionally unbalan
 - `node tools/e2e_uat_graph_export.cjs`: after portable build, verifies PNG/SVG, DPI and clipboard-denied PNG fallback in Korean desktop/mobile Chromium with network blocked.
 
 Beta only. No release or change to production main.
+
+## Beta feedback: toolbar, tutorial navigation and model CRUD
+
+- Toolbar allows wrapping instead of hiding the rightmost actions behind horizontal scrolling. Worksheet names shrink with ellipsis. Desktop layout controls reflect the effective layout, and an unavailable 3-panel preset displays the minimum-width reason.
+- In response-surface fitting, four named responses are tracked independently from the same sample worksheet. The fixed bottom control opens one next preset; duplicate runs do not count as different responses. Previous can review a completed step without deleting later results or being auto-advanced out of the review.
+- Stored models can be viewed through the row, or managed from the row's own overflow button. Rename, refit, duplicate and confirm-delete still call the existing registry actions; create remains Save Model on the result card.
+- Browser repros: `node tools/e2e_uat_toolbar.cjs` against Vite preview, `ONLY=tutorial-rsm-001 npm run qa:tutorials`, and `node tools/e2e_phase3_3a.cjs` for create/read/update/delete.

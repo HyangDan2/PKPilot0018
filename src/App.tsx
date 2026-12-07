@@ -118,6 +118,7 @@ import {
   dragNav,
   dragOutput,
   resolveWorkspace,
+  layoutUnavailableKey,
   setWorkspaceLayout,
   triWidths,
   writeWorkspace,
@@ -2727,6 +2728,13 @@ export default function App() {
     const result = runTutorialAction(spec, tutorialBridge);
     setTutorialBusy(false);
     if (result.ok) {
+      const status = tutorialSession.steps[tutorialSession.currentStepId]?.status;
+      // Starting work on a manually visited open step resumes guided advance;
+      // reviewing a finished step never forces the reader out of it.
+      if (status !== 'COMPLETED' && status !== 'SKIPPED'
+        && spec.action !== 'validate-result' && spec.action !== 'open-help') {
+        pinnedTutorialStep.current = null;
+      }
       if (result.message) setTutorialMessage(result.message);
     } else {
       if (result.code !== 'cancelled') setTutorialMessage(result.message ?? t(lang, 'tut.actionFailed'));
@@ -2741,15 +2749,15 @@ export default function App() {
     const index = tutorial.steps.findIndex((step) => step.id === tutorialSession.currentStepId);
     const target = tutorial.steps[Math.max(0, Math.min(tutorial.steps.length - 1, index + offset))];
     if (!target || target.id === tutorialSession.currentStepId) return;
-    selectTutorialStep(target.id);
+    selectTutorialStep(target.id, offset < 0);
   };
 
-  const selectTutorialStep = (stepId: string) => {
+  const selectTutorialStep = (stepId: string, hold = true) => {
     if (!tutorialSession) return;
     const status = tutorialSession.steps[stepId]?.status;
     // Reviewing a completed step stays put. An open step still advances when
     // its real workspace requirement becomes satisfied.
-    pinnedTutorialStep.current = status === 'COMPLETED' || status === 'SKIPPED'
+    pinnedTutorialStep.current = hold || status === 'COMPLETED' || status === 'SKIPPED'
       ? { sessionId: tutorialSession.sessionId, stepId } : null;
     setTutorialMessage(null);
     const next = setCurrentStep(tutorialSession, stepId);
@@ -2961,6 +2969,8 @@ export default function App() {
 
   /** Stage 3: switch between the three desktop arrangements. */
   const applyWorkspaceLayout = (id: WorkspaceLayout) => {
+    const unavailable = layoutUnavailableKey(id, viewportW);
+    if (unavailable) { toast(t(lang, unavailable)); return; }
     setWs((prev) => setWorkspaceLayout(prev, id, viewportW));
     toast(t(lang, 'toast.workspace', { name: t(lang, `ws.layout.${id}`) }));
   };
@@ -3263,7 +3273,8 @@ export default function App() {
         canRedo={future.current.length > 0}
         navVisible={!navHidden}
         layoutPreset={layoutPreset}
-        workspaceLayout={ws.layout}
+        workspaceLayout={effectiveLayout}
+        viewportWidth={viewportW}
         brand={<Brand lang={lang} />}
         actions={(
           <HeaderActions
@@ -3276,7 +3287,8 @@ export default function App() {
             onNewSheet={() => addSheet()}
             onResetLayout={() => applyLayout('balanced')}
             onLayout={applyLayout}
-            workspaceLayout={ws.layout}
+            workspaceLayout={effectiveLayout}
+            viewportWidth={viewportW}
             onWorkspaceLayout={applyWorkspaceLayout}
           />
         )}
@@ -3290,7 +3302,8 @@ export default function App() {
         sheetName={sheet.name}
         sheetColumns={sheet.columns.length}
         canRerun={Boolean(lastDialog)}
-        workspaceLayout={ws.layout}
+        workspaceLayout={effectiveLayout}
+        viewportWidth={viewportW}
         onWorkspaceLayout={applyWorkspaceLayout}
         onSample={loadSample}
         onSampleLibrary={() => { setSampleLibraryInitial(null); setSampleLibraryOpen(true); }}

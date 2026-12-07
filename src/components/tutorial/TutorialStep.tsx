@@ -24,8 +24,7 @@ interface Props {
   total: number;
   outcome?: ValidationOutcome;
   busy: boolean;
-  canPrev: boolean;
-  canNext: boolean;
+  fitResponses?: { response: string; done: boolean }[];
   modelReadiness?: ModelReadiness[] | null;
   onOpenModelOutput?: (id: string) => void;
   onGoToFit?: () => void;
@@ -34,8 +33,6 @@ interface Props {
   onManual: (done: boolean) => void;
   onSkip: () => void;
   onReopen: () => void;
-  onPrev: () => void;
-  onNext: () => void;
   onValidate: () => void;
 }
 
@@ -43,9 +40,19 @@ function statusTone(outcome?: ValidationOutcome): 'pass' | 'pending' | 'fail' {
   return outcome?.status ?? 'pending';
 }
 
+export function fitResponseLabel(lang: Lang, response: string): string {
+  const labels: Record<string, string> = {
+    'Luminance (cd/m2)': '휘도',
+    'Power Consumption (W)': '소비전력',
+    'Uniformity (%)': '균일도',
+    'Temperature (C)': '온도',
+  };
+  return lang === 'ko' ? labels[response] ?? response : response;
+}
+
 export function TutorialStep({
-  lang, step, index, total, outcome, busy, canPrev, canNext, modelReadiness, onOpenModelOutput, onGoToFit,
-  onAction, onHelp, onManual, onSkip, onReopen, onPrev, onNext, onValidate,
+  lang, step, index, total, outcome, busy, fitResponses, modelReadiness, onOpenModelOutput, onGoToFit,
+  onAction, onHelp, onManual, onSkip, onReopen, onValidate,
 }: Props) {
   const [hintOpen, setHintOpen] = useState(false);
   const status = outcome?.status ?? 'pending';
@@ -56,6 +63,7 @@ export function TutorialStep({
   const definition = TUTORIAL_ACTIONS[action.action];
   const readyCount = modelReadiness?.filter((row) => row.modelId).length ?? 0;
   const modelBlocked = Boolean(modelReadiness && readyCount < modelReadiness.length);
+  const fitCount = fitResponses?.filter((row) => row.done).length ?? 0;
   const extraPresets = (action.presetIds ?? []).map((id) => findPreset(id)).filter((preset): preset is NonNullable<typeof preset> => Boolean(preset));
   const helpDoc = step.helpId ? findHelp(step.helpId) : undefined;
 
@@ -71,18 +79,32 @@ export function TutorialStep({
       <h3 className="tut-step-title" data-testid="tutorial-step-title">{tutorialText(lang, step.titleKey)}</h3>
       <p className="tut-instruction">{tutorialText(lang, step.instructionKey)}</p>
 
-      <div className="tut-expected">
+      {!fitResponses && <div className="tut-expected">
         <span className="tut-label">{t(lang, 'tut.expected')}</span>
         <p>{tutorialText(lang, step.expectedKey)}</p>
-      </div>
+      </div>}
 
-      {step.hintKey && (
+      {!fitResponses && step.hintKey && (
         <div className="tut-hint">
           <button type="button" className="link-btn" aria-expanded={hintOpen} onClick={() => setHintOpen((value) => !value)} data-testid="tut-hint-toggle">
             {hintOpen ? t(lang, 'tut.hideHint') : t(lang, 'tut.showHint')}
           </button>
           {hintOpen && <p data-testid="tut-hint">{tutorialText(lang, step.hintKey)}</p>}
         </div>
+      )}
+
+      {fitResponses && (
+        <section className="tut-model-readiness tut-fit-checklist" data-testid="tut-fit-checklist" data-ready={fitCount}>
+          <strong>{t(lang, 'tut.fitCount', { done: fitCount, total: fitResponses.length })}</strong>
+          <ul>
+            {fitResponses.map(({ response, done }) => (
+              <li key={response} data-testid="tut-fit-row" data-response={response} data-ready={done}>
+                <span>{fitResponseLabel(lang, response)}</span>
+                <span className={done ? 'tut-model-ok' : 'tut-fit-pending'}>{t(lang, done ? 'tut.fitDone' : 'tut.fitPending')}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {modelReadiness && (
@@ -103,7 +125,7 @@ export function TutorialStep({
         </section>
       )}
 
-      <div className="tut-actions">
+      {!fitResponses && <div className="tut-actions">
         <button
           type="button"
           className="btn primary"
@@ -134,14 +156,14 @@ export function TutorialStep({
         <button type="button" className="btn tiny ghost" disabled={busy} onClick={onValidate} data-testid="tut-recheck">
           {t(lang, 'tut.recheck')}
         </button>
-      </div>
+      </div>}
 
       <div className={`tut-status toned-${statusTone(outcome)}`} role="status" data-testid="tut-status">
         <span className="tut-status-glyph" aria-hidden>{stepStatusGlyph(status === 'pass' ? 'COMPLETED' : status === 'fail' ? 'FAILED' : 'IN_PROGRESS')}</span>
         <div>
           <b>{statusWord}</b>
           {outcome?.detail && <p>{lt(lang, outcome.detail)}</p>}
-          {outcome?.evidence && <EvidenceList evidence={outcome.evidence} />}
+          {!fitResponses && outcome?.evidence && <EvidenceList evidence={outcome.evidence} />}
           {step.completion === 'manual' && <p className="mono-note">{t(lang, 'tut.manualNote')}</p>}
         </div>
       </div>
@@ -153,13 +175,22 @@ export function TutorialStep({
         </div>
       )}
 
-      <nav className="tut-nav" aria-label={t(lang, 'tut.stepNav')}>
-        <button type="button" className="btn tiny" onClick={onPrev} disabled={!canPrev} data-testid="tut-prev">← {t(lang, 'tut.prev')}</button>
-        <button type="button" className="btn tiny ghost" onClick={onSkip} data-testid="tut-skip">{t(lang, 'tut.skip')}</button>
-        <button type="button" className="btn tiny ghost" onClick={onReopen} data-testid="tut-reopen">{t(lang, 'tut.reopen')}</button>
-        <span className="spacer" />
-        <button type="button" className="btn tiny" onClick={onNext} disabled={!canNext} data-testid="tut-next">{t(lang, 'tut.next')} →</button>
-      </nav>
+      {fitResponses && (
+        <details className="tut-about" data-testid="tut-fit-more">
+          <summary>{t(lang, 'tut.fitTools')}</summary>
+          <div className="tut-about-body">
+            {step.hintKey && <p>{tutorialText(lang, step.hintKey)}</p>}
+            {helpDoc && <button type="button" className="link-btn" onClick={() => onHelp(helpDoc.id)} data-testid="tut-help-link">
+              {t(lang, 'tut.relatedHelp')} · {lt(lang, helpDoc.title)}
+            </button>}
+            <div className="tut-actions">
+              <button type="button" className="btn tiny ghost" disabled={busy} onClick={onValidate} data-testid="tut-recheck">{t(lang, 'tut.recheck')}</button>
+              <button type="button" className="btn tiny ghost" onClick={onSkip} data-testid="tut-skip">{t(lang, 'tut.skip')}</button>
+              <button type="button" className="btn tiny ghost" onClick={onReopen} data-testid="tut-reopen">{t(lang, 'tut.reopen')}</button>
+            </div>
+          </div>
+        </details>
+      )}
     </article>
   );
 }

@@ -391,8 +391,8 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
       id: 'fit-models',
       title: L('Step 3 · Fit the four response surfaces', '3단계 · 반응표면 4개 적합'),
       instruction: L(
-        'Open Analyze Response Surface with the Luminance preset and run it. Then repeat with the other three preset buttons below — same three factors, one response each.',
-        '휘도 프리셋으로 반응표면 분석을 열고 실행하십시오. 그다음 아래의 나머지 세 프리셋 버튼으로 같은 요인, 반응만 바꿔 반복하십시오.',
+        'Use the next analysis button to fit each response once. The three coded factors stay the same.',
+        '하단 버튼으로 아직 적합하지 않은 반응을 하나씩 분석하세요. 요인 3개는 그대로 채워져 있어요.',
       ),
       expected: L('Four RSM output cards, each with an ANOVA table, R² and a contour.', '각각 분산분석표·R²·등고선이 있는 RSM 결과 카드 4개입니다.'),
       hint: L('Every fit uses the same three coded factors; only the response changes.', '모든 적합이 같은 코드화 요인 세 개를 쓰고 반응만 바뀝니다.'),
@@ -407,6 +407,8 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
       validation: {
         kind: 'analysis-output',
         analysisId: 'rsmanalyze',
+        responses: ['Luminance (cd/m2)', 'Power Consumption (W)', 'Uniformity (%)', 'Temperature (C)'],
+        sampleId: 'display-optical-doe',
         minCount: 4,
         requireModel: true,
         // Four fits on the same coded factors; any other columns are a different analysis (WO-TQA-04).

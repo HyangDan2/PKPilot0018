@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { Lang } from '../../types';
 import { t } from '../../lib/i18n';
 import { lt } from '../../lib/localized';
@@ -8,7 +9,8 @@ import type { ModelReadiness } from '../../tutorials/modelReadiness';
 import type { TutorialSummaryData } from '../../tutorials/tutorialEngine';
 import { findSample } from '../../samples/registry';
 import { TutorialProgress as ProgressView } from './TutorialProgress';
-import { TutorialStep } from './TutorialStep';
+import { fitResponseLabel, TutorialStep } from './TutorialStep';
+import { findPreset } from '../../tutorials/presets';
 import { TutorialSummary } from './TutorialSummary';
 import { IconX } from '../Icons';
 
@@ -63,10 +65,19 @@ export function TutorialRunner(props: Props) {
     onRestart, onReview, onSavePractice, onExportPractice, onNextTutorial, onExitPractice, onClosePanel, onToggleCollapse, onOpenLibrary,
   } = props;
 
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [progress.currentStepId, completed]);
   const tutorial = findTutorial(tutorialId);
   if (!tutorial) return null;
   const index = Math.max(0, tutorial.steps.findIndex((step) => step.id === progress.currentStepId));
   const current = tutorial.steps[index] ?? tutorial.steps[0];
+  const fitNames = current.validation?.kind === 'analysis-output' ? current.validation.responses : undefined;
+  const fitDone = outcomes[current.id]?.evidence?.completeResponses;
+  const fitResponses = fitNames?.map((response) => ({ response, done: Array.isArray(fitDone) && fitDone.includes(response) }));
+  const nextFit = fitResponses?.find((entry) => !entry.done);
+  const nextPreset = nextFit && [current.action.presetId, ...(current.action.presetIds ?? [])]
+    .map((id) => id ? findPreset(id) : undefined)
+    .find((preset) => preset?.slots.response?.columns?.[0] === nextFit.response);
   const readiness = (current.validation?.kind === 'model-stored' || current.action.action === 'open-optimizer') ? props.modelReadiness : null;
   const fitStep = tutorial.steps.find((step) => step.validation?.kind === 'analysis-output' && step.validation.requireModel);
   const modelBlocked = Boolean(readiness?.some((row) => !row.modelId));
@@ -118,7 +129,7 @@ export function TutorialRunner(props: Props) {
       {message && <p className="tut-message" role="status" data-testid="tut-message">{message}</p>}
 
       {completed ? (
-        <div className="tut-scroll">
+        <div className="tut-scroll" ref={scroller}>
           <TutorialSummary
             lang={lang}
             tutorial={tutorial}
@@ -132,7 +143,7 @@ export function TutorialRunner(props: Props) {
           />
         </div>
       ) : (
-        <div className="tut-scroll">
+        <div className="tut-scroll" ref={scroller}>
           <ProgressView lang={lang} tutorial={tutorial} progress={progress} onSelectStep={onSelectStep} />
           <TutorialStep
             lang={lang}
@@ -142,8 +153,7 @@ export function TutorialRunner(props: Props) {
             total={tutorial.steps.length}
             outcome={outcomes[current.id]}
             busy={busy}
-            canPrev={index > 0}
-            canNext={index < tutorial.steps.length - 1 && !modelBlocked}
+            fitResponses={fitResponses}
             modelReadiness={readiness}
             onOpenModelOutput={props.onOpenModelOutput}
             onGoToFit={fitStep ? () => onSelectStep(fitStep.id) : undefined}
@@ -152,8 +162,6 @@ export function TutorialRunner(props: Props) {
             onManual={onManual}
             onSkip={onSkip}
             onReopen={onReopen}
-            onPrev={onPrev}
-            onNext={onNext}
             onValidate={onValidate}
           />
           <details className="tut-about">
@@ -184,6 +192,25 @@ export function TutorialRunner(props: Props) {
             </div>
           </details>
         </div>
+      )}
+
+      {!completed && (
+        <nav className="tut-nav" aria-label={t(lang, 'tut.stepNav')}>
+          <button type="button" className="btn tiny" onClick={onPrev} disabled={index === 0} data-testid="tut-prev">← {t(lang, 'tut.prev')}</button>
+          {!fitResponses && <>
+            <button type="button" className="btn tiny ghost" onClick={onSkip} data-testid="tut-skip">{t(lang, 'tut.skip')}</button>
+            <button type="button" className="btn tiny ghost" onClick={onReopen} data-testid="tut-reopen">{t(lang, 'tut.reopen')}</button>
+          </>}
+          <span className="spacer" />
+          {nextFit && nextPreset
+            ? <button type="button" className="btn primary" disabled={busy} data-testid="tut-action-open-analysis"
+                data-preset-id={nextPreset.id} onClick={() => onAction({ action: 'open-analysis', analysisId: nextPreset.analysisId, presetId: nextPreset.id })}>
+                {t(lang, 'tut.fitNext', { name: fitResponseLabel(lang, nextFit.response) })}
+              </button>
+            : <button type="button" className="btn tiny" onClick={onNext}
+                disabled={index === tutorial.steps.length - 1 || modelBlocked || Boolean(nextFit)}
+                data-testid="tut-next">{t(lang, 'tut.next')} →</button>}
+        </nav>
       )}
 
       <footer className="tut-foot">

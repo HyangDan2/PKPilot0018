@@ -3,7 +3,7 @@ import type { Lang } from '../types';
 import { t } from '../lib/i18n';
 import { DATASETS } from '../lib/datasets';
 import { LAYOUT_PRESETS } from '../lib/layout';
-import { WORKSPACE_LAYOUTS, type WorkspaceLayout } from '../lib/workspace';
+import { WORKSPACE_LAYOUTS, layoutUnavailableKey, type EffectiveLayout, type WorkspaceLayout } from '../lib/workspace';
 import { IconCheck, IconChevron } from './Icons';
 
 export type MenuAction =
@@ -25,6 +25,7 @@ interface MenuLeaf {
   kbd?: string;
   separatorBefore?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   /** menu shows a check mark (the active layout preset) */
   active?: boolean;
   children?: MenuLeaf[];
@@ -41,7 +42,8 @@ interface Props {
   canRedo: boolean;
   navVisible: boolean;
   layoutPreset: string;
-  workspaceLayout: WorkspaceLayout;
+  workspaceLayout: EffectiveLayout;
+  viewportWidth: number;
   /** wordmark rendered at the left end of the same bar as the menus */
   brand?: ReactNode;
   /** language · theme · kebab group rendered at the right end */
@@ -64,7 +66,7 @@ const WORKSPACE_ACTIONS: Record<WorkspaceLayout, MenuAction> = {
   classic: 'wsClassic',
 };
 
-function buildMenus(canUndo: boolean, canRedo: boolean, navVisible: boolean, layoutPreset: string, workspaceLayout: WorkspaceLayout): MenuDef[] {
+function buildMenus(canUndo: boolean, canRedo: boolean, navVisible: boolean, layoutPreset: string, workspaceLayout: EffectiveLayout, viewportWidth: number): MenuDef[] {
   return [
     {
       labelKey: 'menu.file',
@@ -227,6 +229,8 @@ function buildMenus(canUndo: boolean, canRedo: boolean, navVisible: boolean, lay
             labelKey: layout.labelKey,
             action: WORKSPACE_ACTIONS[layout.id],
             active: layout.id === workspaceLayout,
+            disabled: Boolean(layoutUnavailableKey(layout.id, viewportWidth)),
+            disabledReason: layoutUnavailableKey(layout.id, viewportWidth) ?? undefined,
           })),
         },
         {
@@ -253,12 +257,12 @@ function buildMenus(canUndo: boolean, canRedo: boolean, navVisible: boolean, lay
 }
 
 export function MenuBar({
-  lang, canUndo, canRedo, navVisible, layoutPreset, workspaceLayout, brand, actions, onAction, onAnalysis, onSample,
+  lang, canUndo, canRedo, navVisible, layoutPreset, workspaceLayout, viewportWidth, brand, actions, onAction, onAnalysis, onSample,
 }: Props) {
   const [open, setOpen] = useState<number | null>(null);
   const [sub, setSub] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
-  const menus = buildMenus(canUndo, canRedo, navVisible, layoutPreset, workspaceLayout);
+  const menus = buildMenus(canUndo, canRedo, navVisible, layoutPreset, workspaceLayout, viewportWidth);
 
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
@@ -353,6 +357,8 @@ export function MenuBar({
                             type="button"
                             role="menuitem"
                             className="menu-item"
+                            disabled={child.disabled}
+                            title={child.disabledReason ? t(lang, child.disabledReason) : undefined}
                             onClick={() => pick(child)}
                             data-testid={`menu-item-${child.analysis ?? child.action ?? child.sample ?? ''}`}
                           >

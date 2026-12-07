@@ -196,13 +196,14 @@ function startStaticServer() {
     check('a coded point predicts without error', centreNonEstimable === '0' && /\d+\.\d+/.test(centre), centre.replace(/\s+/g, ' ').slice(0, 60));
 
     /* ── 5. rename, duplicate, compare ────────────────────────────────── */
-    await page.getByLabel('Model actions').click();
+    await page.getByTestId('mm-actions').first().click();
     await page.click('[data-testid=mm-rename]');
     await page.fill('[data-testid=mm-name-input]', 'Reactor yield v1');
     await page.click('[data-testid=mm-rename-ok]');
     await page.waitForTimeout(200);
     check('rename takes effect', (await page.locator('[data-testid=mm-selected-name]').innerText()).includes('Reactor yield v1'));
 
+    await page.getByTestId('mm-actions').first().click();
     await page.click('[data-testid=mm-duplicate]');
     await page.waitForTimeout(250);
     check('duplicate adds a second model', (await page.locator('[data-testid=mm-item]').count()) === 2);
@@ -227,8 +228,8 @@ function startStaticServer() {
     await openModelManager(page);
     const before = await page.locator('[data-testid=mm-item]').count();
     page.once('dialog', (dialog) => dialog.accept());
-    await page.locator('[data-testid=mm-item]').last().getByTestId('mm-details-toggle').click();
-    await page.getByLabel('Model actions').click();
+    await page.getByTestId('mm-actions').last().click();
+    check('model deletion is reachable without expanding details', (await page.getByTestId('mm-detail').count()) === 0);
     await page.click('[data-testid=mm-delete]');
     await page.waitForTimeout(300);
     check('delete removes one model', (await page.locator('[data-testid=mm-item]').count()) === before - 1, `${before} -> ${await page.locator('[data-testid=mm-item]').count()}`);
@@ -250,8 +251,7 @@ function startStaticServer() {
     const badge = await page.locator('[data-testid=mm-item]').first().getAttribute('data-stale');
     check('changing the data marks the model stale', badge === 'warn', String(badge));
     await page.screenshot({ path: path.join(OUT, 'phase3-3a-stale.png') });
-    await page.getByTestId('mm-details-toggle').first().click();
-    await page.getByLabel('Model actions').click();
+    await page.getByTestId('mm-actions').first().click();
     await page.click('[data-testid=mm-refit]');
     await page.waitForTimeout(500);
     const refitBadge = await page.locator('[data-testid=mm-item]').first().getAttribute('data-stale');

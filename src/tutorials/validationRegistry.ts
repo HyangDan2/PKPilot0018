@@ -10,7 +10,7 @@
    ───────────────────────────────────────────────────────────────────────── */
 
 import type { ChartSpec, OutputDoc, Worksheet } from '../types';
-import type { StoredModel } from '../lib/modelStore';
+import { modelStaleness, type StoredModel } from '../lib/modelStore';
 import {
   defaultHoldingValue,
   predictStoredModel,
@@ -473,6 +473,36 @@ function evaluateRule(rule: ValidationRule, facts: WorkspaceFacts): ValidationOu
           en: 'The result card carries no table or chart: the analysis did not produce an answer.',
           ko: '결과 카드에 표나 차트가 없습니다. 분석이 답을 만들지 못했습니다.',
         });
+      }
+      if (rule.responses?.length) {
+        const sample = [...facts.events].reverse().find((event) =>
+          event.type === 'sample-loaded' && event.payload.sampleId === rule.sampleId);
+        const sheets = sample ? facts.worksheets.filter((sheet) => sheet.id === sample.payload.sheetId)
+          : facts.worksheets.filter((sheet) => [...expected.columns, ...rule.responses!].every((name) =>
+            sheet.columns.some((column) => column.name === name)));
+        // Never combine partial runs from two copies of the practice dataset.
+        const sheet = sheets.length === 1 ? sheets[0] : undefined;
+        const qualified = new Map<string, OutputDoc>();
+        for (const output of withResult) {
+          const model = output.model;
+          if (!sheet || !model || model.training?.sheetId !== sheet.id || modelStaleness(model, [sheet]).state !== 'fresh'
+            || (rule.withChart && !outputHasChart(output, rule.withChart))) continue;
+          const column = sheet.columns.find((col) => col.id === model.response.id);
+          if (!column || !rule.responses.includes(column.name)) continue;
+          qualified.set(column.name, output);
+        }
+        const completeResponses = rule.responses.filter((name) => qualified.has(name));
+        const evidence = { completeResponses, sheetId: sheet?.id ?? null, outputIds: [...qualified.values()].map((output) => output.id) };
+        if (completeResponses.length < rule.responses.length) {
+          return pending('analysis-responses', {
+            en: `${completeResponses.length} of ${rule.responses.length} different responses fitted.`,
+            ko: `반응 ${rule.responses.length}개 중 ${completeResponses.length}개 적합 완료.`,
+          }, evidence);
+        }
+        return pass('analysis-output', {
+          en: 'Each required response has its own result from the same worksheet.',
+          ko: '같은 워크시트에서 필요한 반응을 각각 적합했어요.',
+        }, evidence);
       }
       if (withResult.length < minCount) {
         return pending('analysis-count', {

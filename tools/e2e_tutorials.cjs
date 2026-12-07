@@ -282,6 +282,25 @@ async function runTutorial(page, tutorialId) {
       step = next;
       continue;
     }
+    if (tutorialId === 'tutorial-rsm-001' && step === 'fit-models'
+      && await page.getByTestId('tut-fit-checklist').getAttribute('data-ready') === '2'
+      && !attempts.has('fit-previous-regression')) {
+      attempts.set('fit-previous-regression', 1);
+      const before = await page.getByTestId('out-card').count();
+      const next = page.locator('[data-testid=tutorial-dock] [data-testid=tut-action-open-analysis]');
+      if (await next.count() !== 1 || await next.getAttribute('data-preset-id') !== 'preset-rsm-uniformity') throw new Error('Expected one analysis action for the next unfitted response');
+      // Even after scrolling through the lesson text the primary action stays reachable.
+      await page.locator('.tut-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const actionBox = await next.boundingBox();
+      if (!actionBox || actionBox.y < 0 || actionBox.y + actionBox.height > 900) throw new Error('Next fit action missing');
+      await page.getByTestId('tut-prev').click();
+      await wait(page, 450);
+      if (await currentStepId(page) !== 'explore') throw new Error('Could not stay on the completed previous step');
+      if (await page.getByTestId('out-card').count() !== before) throw new Error('Previous step discarded results');
+      await page.getByTestId('tut-next').click();
+      if (await currentStepId(page) !== 'fit-models' || await page.getByTestId('tut-fit-checklist').getAttribute('data-ready') !== '2') throw new Error('Next step did not restore fit progress');
+      record('flagship step 3 keeps both fits when reviewing completed step 2 and going forward', true);
+    }
     if (tutorialId === 'tutorial-rsm-001' && step === 'store-models') {
       const list = page.getByTestId('tut-model-readiness');
       if (await list.getAttribute('data-ready') === '0') {
@@ -308,7 +327,7 @@ async function runTutorial(page, tutorialId) {
       step = await currentStepId(page);
       continue;
     }
-    const button = page.locator('[data-testid=tutorial-step] [data-testid^=tut-action-]').first();
+    const button = page.locator('[data-testid=tutorial-dock] [data-testid^=tut-action-]').first();
     if (!(await button.count())) break;
     const testid = await button.getAttribute('data-testid');
     const action = testid.replace('tut-action-', '');

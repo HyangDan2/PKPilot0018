@@ -48,8 +48,7 @@ function kindLabel(lang: Lang, kind: StoredModel['kind']): string {
   return t(lang, `model.kind.${kind}`);
 }
 
-function staleLabel(lang: Lang, model: StoredModel, worksheets: Worksheet[]): { text: string; tone: 'ok' | 'warn' | 'muted' } {
-  const report = modelStaleness(model, worksheets);
+function staleLabel(lang: Lang, report: ReturnType<typeof modelStaleness>): { text: string; tone: 'ok' | 'warn' | 'muted' } {
   if (report.state === 'fresh') return { text: t(lang, 'model.stale.fresh'), tone: 'ok' };
   if (report.state === 'stale') return { text: t(lang, 'model.stale.stale'), tone: 'warn' };
   if (report.state === 'missing-data') {
@@ -62,6 +61,7 @@ export function ModelManager({
   lang, models, worksheets, activeSheetId, onClose, onRename, onDuplicate, onDelete, onRefit, onContour, onSurface, onOverlaid, pickedIds, onPickChange, optimizerBlock, onOptimize,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openActionsId, setOpenActionsId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [prediction, setPrediction] = useState<PredictionState>(NO_PREDICTION);
 
@@ -81,6 +81,7 @@ export function ModelManager({
 
   const select = (id: string) => {
     setSelectedId((prev) => prev === id ? null : id);
+    setOpenActionsId(null);
     setNameDraft(null);
     setPrediction(NO_PREDICTION);
   };
@@ -134,7 +135,10 @@ export function ModelManager({
               <p className="mm-empty" data-testid="mm-empty">{t(lang, 'model.empty')}</p>
             )}
             {models.map((model) => {
-              const stale = staleLabel(lang, model, worksheets);
+              const freshness = modelStaleness(model, worksheets);
+              const stale = staleLabel(lang, freshness);
+              const actionOpen = model.id === openActionsId;
+              const refitBlocked = freshness.state === 'missing-data' || freshness.state === 'untracked';
               return (
                 <div key={model.id} className="mm-list-entry">
                 <div
@@ -161,7 +165,22 @@ export function ModelManager({
                     {stale.tone === 'warn' && <span className="mm-item-warn">{stale.text}</span>}
                   </button>
                   <span className="mm-chevron" aria-hidden="true">{selectedId === model.id ? '−' : '+'}</span>
+                  <button type="button" className="btn tiny ghost mm-row-more" data-testid="mm-actions"
+                    aria-label={t(lang, 'model.rowActions', { name: model.name })}
+                    aria-expanded={actionOpen} aria-controls={`mm-actions-${model.id}`}
+                    onClick={() => setOpenActionsId(actionOpen ? null : model.id)}>⋯</button>
                 </div>
+                {actionOpen && <div className="mm-row-menu" id={`mm-actions-${model.id}`}>
+                  <button type="button" className="btn ghost" data-testid="mm-rename" onClick={() => {
+                    setSelectedId(model.id); setNameDraft(model.name); setPrediction(NO_PREDICTION); setOpenActionsId(null);
+                  }}>{t(lang, 'model.rename')}</button>
+                  <button type="button" className="btn ghost" data-testid="mm-refit" disabled={refitBlocked}
+                    title={t(lang, 'model.refitHint')} onClick={() => { setOpenActionsId(null); onRefit(model.id); }}>{t(lang, 'model.refit')}</button>
+                  <button type="button" className="btn ghost" data-testid="mm-duplicate"
+                    onClick={() => { setOpenActionsId(null); onDuplicate(model.id); }}>{t(lang, 'model.duplicate')}</button>
+                  <button type="button" className="btn ghost danger" data-testid="mm-delete"
+                    onClick={() => { setOpenActionsId(null); onDelete(model.id); }}>{t(lang, 'model.delete')}</button>
+                </div>}
                 {selected?.id === model.id && (<section className="mm-detail" data-testid="mm-detail">
             {selected && (
               <>
@@ -183,35 +202,6 @@ export function ModelManager({
                   )}
                   <span className="mm-kind">{kindLabel(lang, selected.kind)}</span>
                   <span className="spacer" />
-                  <details className="mm-row-more">
-                    <summary aria-label={lang === 'ko' ? '모형 관리' : 'Model actions'}>⋯</summary>
-                    <div className="mm-row-menu">
-                  <button type="button" className="btn ghost" onClick={() => setNameDraft(selected.name)} data-testid="mm-rename">
-                    {t(lang, 'model.rename')}
-                  </button>
-                  <button type="button" className="btn ghost" onClick={() => onDuplicate(selected.id)} data-testid="mm-duplicate">
-                    {t(lang, 'model.duplicate')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => onRefit(selected.id)}
-                    disabled={staleness?.state === 'missing-data' || staleness?.state === 'untracked'}
-                    title={t(lang, 'model.refitHint')}
-                    data-testid="mm-refit"
-                  >
-                    {t(lang, 'model.refit')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost danger"
-                    onClick={() => onDelete(selected.id)}
-                    data-testid="mm-delete"
-                  >
-                    {t(lang, 'model.delete')}
-                  </button>
-                    </div>
-                  </details>
                   {nameDraft !== null && (
                     <button
                       type="button"
