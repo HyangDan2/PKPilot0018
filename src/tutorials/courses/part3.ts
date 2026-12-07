@@ -429,6 +429,7 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
         responses: ['Luminance (cd/m2)', 'Power Consumption (W)', 'Uniformity (%)', 'Temperature (C)'],
         minCount: 4,
         minR2: 0.9,
+        modelKind: 'rsm',
         quadratic: true,
       },
     },

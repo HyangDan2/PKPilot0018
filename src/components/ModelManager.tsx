@@ -30,8 +30,10 @@ interface Props {
   onContour: (model: StoredModel) => void;
   onSurface: (model: StoredModel) => void;
   onOverlaid: (models: StoredModel[]) => void;
-  /** Open the response optimiser on the picked models (or the selected one). */
-  onOptimize: (models: StoredModel[]) => void;
+  pickedIds: string[];
+  onPickChange: (ids: string[]) => void;
+  optimizerBlock: string | null;
+  onOptimize: (modelIds: string[]) => void;
 }
 
 interface PredictionState {
@@ -57,40 +59,34 @@ function staleLabel(lang: Lang, model: StoredModel, worksheets: Worksheet[]): { 
 }
 
 export function ModelManager({
-  lang, models, worksheets, activeSheetId, onClose, onRename, onDuplicate, onDelete, onRefit, onContour, onSurface, onOverlaid, onOptimize,
+  lang, models, worksheets, activeSheetId, onClose, onRename, onDuplicate, onDelete, onRefit, onContour, onSurface, onOverlaid, pickedIds, onPickChange, optimizerBlock, onOptimize,
 }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(models[0]?.id ?? null);
-  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [prediction, setPrediction] = useState<PredictionState>(NO_PREDICTION);
 
-  const selected = models.find((model) => model.id === selectedId) ?? models[0] ?? null;
+  const selected = models.find((model) => model.id === selectedId) ?? null;
   const sheet = worksheets.find((ws) => ws.id === activeSheetId) ?? worksheets[0];
   const staleness = selected ? modelStaleness(selected, worksheets) : null;
   const compatibility = useMemo(
     () => (selected && sheet ? checkCompatibility(selected, sheet.columns) : null),
     [lang, selected, sheet],
   );
-  const selectedIds = compareIds.filter((id) => models.some((model) => model.id === id));
+  const selectedIds = pickedIds.filter((id) => models.some((model) => model.id === id));
   const comparison = selectedIds.length >= 2 ? compareStoredModels(models.filter((model) => selectedIds.includes(model.id))) : null;
   const pickedModels = models.filter((model) => selectedIds.includes(model.id));
   const sharedFactors = pickedModels.length >= 2 ? commonNumericFactors(pickedModels) : { factors: [], problems: [] };
   const overlaidReady = pickedModels.length >= 2 && sharedFactors.factors.length >= 2;
-  // The optimiser needs at least one usable factor: a response with a single
-  // numeric predictor is still a one-dimensional optimisation problem.
-  const optimizerModels = pickedModels.length ? pickedModels : selected ? [selected] : [];
-  const optimizerReady = optimizerModels.length > 0
-    && optimizerModels.some((model) => model.predictors.some((predictor) => predictor.kind === 'numeric'));
   const interval = pickedModels.length ? intervalAvailability(pickedModels) : { ok: true, blocked: [] };
 
   const select = (id: string) => {
-    setSelectedId(id);
+    setSelectedId((prev) => prev === id ? null : id);
     setNameDraft(null);
     setPrediction(NO_PREDICTION);
   };
 
   const toggleCompare = (id: string) => {
-    setCompareIds((prev) => (prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id]));
+    onPickChange(selectedIds.includes(id) ? selectedIds.filter((value) => value !== id) : [...selectedIds, id]);
   };
 
   const setPredictionValue = (name: string, value: string) => {
@@ -133,44 +129,40 @@ export function ModelManager({
         </div>
 
         <div className="modal-body mm-body">
-          <aside className="mm-list" data-testid="mm-list">
+          <div className="mm-list" data-testid="mm-list">
             {models.length === 0 && (
               <p className="mm-empty" data-testid="mm-empty">{t(lang, 'model.empty')}</p>
             )}
             {models.map((model) => {
               const stale = staleLabel(lang, model, worksheets);
               return (
+                <div key={model.id} className="mm-list-entry">
                 <div
-                  key={model.id}
                   className={`mm-item${model.id === selected?.id ? ' current' : ''}`}
                   data-testid="mm-item"
                   data-model-id={model.id}
                   data-stale={stale.tone}
-                  onClick={() => select(model.id)}
                 >
                   <label className="mm-check" onClick={(event) => event.stopPropagation()}>
                     <input
                       type="checkbox"
-                      checked={compareIds.includes(model.id)}
+                      checked={selectedIds.includes(model.id)}
                       onChange={() => toggleCompare(model.id)}
-                      aria-label={t(lang, 'model.compareAdd', { name: model.name })}
+                      aria-label={lang === 'ko' ? `${model.name} 최적화 대상으로 선택` : `Select ${model.name} for optimization`}
                       data-testid={`mm-pick-${model.id}`}
                     />
                   </label>
-                  <div className="mm-item-text">
+                  <button type="button" className="mm-item-text" aria-expanded={selectedId === model.id}
+                    onClick={() => select(model.id)} data-testid="mm-details-toggle">
                     <div className="mm-item-name">{model.name}</div>
                     <div className="mm-item-meta">
-                      {kindLabel(lang, model.kind)} · {model.response.name} ← {model.predictors.map((p) => p.name).join(', ')}
+                      {kindLabel(lang, model.kind)} · {model.response.name} · R² {model.diagnostics.r2 == null ? '—' : fmt(model.diagnostics.r2 * 100, 2) + '%'}
                     </div>
-                    <div className={`mm-badge ${stale.tone}`}>{stale.text}</div>
-                  </div>
+                    {stale.tone === 'warn' && <span className="mm-item-warn">{stale.text}</span>}
+                  </button>
+                  <span className="mm-chevron" aria-hidden="true">{selectedId === model.id ? '−' : '+'}</span>
                 </div>
-              );
-            })}
-          </aside>
-
-          <section className="mm-detail" data-testid="mm-detail">
-            {!selected && <p className="mm-empty">{t(lang, 'model.emptyDetail')}</p>}
+                {selected?.id === model.id && (<section className="mm-detail" data-testid="mm-detail">
             {selected && (
               <>
                 <div className="mm-head">
@@ -191,19 +183,12 @@ export function ModelManager({
                   )}
                   <span className="mm-kind">{kindLabel(lang, selected.kind)}</span>
                   <span className="spacer" />
+                  <details className="mm-row-more">
+                    <summary aria-label={lang === 'ko' ? '모형 관리' : 'Model actions'}>⋯</summary>
+                    <div className="mm-row-menu">
                   <button type="button" className="btn ghost" onClick={() => setNameDraft(selected.name)} data-testid="mm-rename">
                     {t(lang, 'model.rename')}
                   </button>
-                  {nameDraft !== null && (
-                    <button
-                      type="button"
-                      className="btn primary"
-                      onClick={() => { onRename(selected.id, nameDraft); setNameDraft(null); }}
-                      data-testid="mm-rename-ok"
-                    >
-                      {t(lang, 'dlg.ok')}
-                    </button>
-                  )}
                   <button type="button" className="btn ghost" onClick={() => onDuplicate(selected.id)} data-testid="mm-duplicate">
                     {t(lang, 'model.duplicate')}
                   </button>
@@ -225,6 +210,18 @@ export function ModelManager({
                   >
                     {t(lang, 'model.delete')}
                   </button>
+                    </div>
+                  </details>
+                  {nameDraft !== null && (
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => { onRename(selected.id, nameDraft); setNameDraft(null); }}
+                      data-testid="mm-rename-ok"
+                    >
+                      {t(lang, 'dlg.ok')}
+                    </button>
+                  )}
                 </div>
 
                 <div className="mm-grid">
@@ -363,27 +360,6 @@ export function ModelManager({
                     >
                       {t(lang, 'model.followup.surface')}
                     </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!overlaidReady}
-                      onClick={() => onOverlaid(pickedModels)}
-                      data-testid="mm-overlaid"
-                      data-count={pickedModels.length}
-                    >
-                      {t(lang, 'model.followup.overlaid', { n: pickedModels.length })}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!optimizerReady || Boolean(staleness && staleness.state === 'missing-data')}
-                      onClick={() => onOptimize(optimizerModels)}
-                      title={t(lang, 'model.followup.optimizerHint')}
-                      data-testid="mm-optimizer"
-                      data-count={optimizerModels.length}
-                    >
-                      {t(lang, 'model.followup.optimizer')}
-                    </button>
                   </div>
                   {previewSurface && (
                     <p className="mono-note" data-testid="mm-surface-preview">
@@ -392,18 +368,6 @@ export function ModelManager({
                         max: Number.isFinite(previewSurface.max) ? fmt(previewSurface.max, 4) : '—',
                       })}
                     </p>
-                  )}
-                  {pickedModels.length >= 2 && sharedFactors.factors.length < 2 && (
-                    <div className="mm-warn" data-testid="mm-overlaid-nofactors">
-                      {t(lang, 'model.overlaid.noCommon')}
-                      {sharedFactors.problems.length > 0 && ` · ${sharedFactors.problems.join(' / ')}`}
-                    </div>
-                  )}
-                  {pickedModels.length >= 2 && sharedFactors.factors.length >= 2 && !interval.ok && (
-                    <div className="mm-warn" data-testid="mm-overlaid-interval" data-blocked={interval.blocked.length}>
-                      {t(lang, 'model.overlaid.intervalBlocked', { models: interval.blocked.join(', ') })}
-                      {interval.details?.length ? ` · ${interval.details.map((entry) => entry.reasons.map((reason) => t(lang, reason)).join(', ')).join(' / ')}` : ''}
-                    </div>
                   )}
                   {compatibility && !compatibility.ok && (
                     <div className="mm-warn" data-testid="mm-compat">
@@ -418,12 +382,39 @@ export function ModelManager({
                 </div>
               </>
             )}
-          </section>
+          </section>)}
+                </div>
+              );
+            })}
+          </div>
+
         </div>
 
         {comparison && (
-          <div className="mm-compare" data-testid="mm-compare-table">
-            <h5>{t(lang, 'model.compare.title', { n: selectedIds.length })}</h5>
+          <details className="mm-compare"><summary>{t(lang, 'model.compare.title', { n: selectedIds.length })}</summary><div data-testid="mm-compare-table">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!overlaidReady}
+                      onClick={() => onOverlaid(pickedModels)}
+                      data-testid="mm-overlaid"
+                      data-count={pickedModels.length}
+                    >
+                      {t(lang, 'model.followup.overlaid', { n: pickedModels.length })}
+                    </button>
+                  {pickedModels.length >= 2 && sharedFactors.factors.length < 2 && (
+                    <div className="mm-warn" data-testid="mm-overlaid-nofactors">
+                      {t(lang, 'model.overlaid.noCommon')}
+                      {sharedFactors.problems.length > 0 && ` · ${sharedFactors.problems.join(' / ')}`}
+                    </div>
+                  )}
+                  {pickedModels.length >= 2 && sharedFactors.factors.length >= 2 && !interval.ok && (
+                    <div className="mm-warn" data-testid="mm-overlaid-interval" data-blocked={interval.blocked.length}>
+                      {t(lang, 'model.overlaid.intervalBlocked', { models: interval.blocked.join(', ') })}
+                      {interval.details?.length ? ` · ${interval.details.map((entry) => entry.reasons.map((reason) => t(lang, reason)).join(', ')).join(' / ')}` : ''}
+                    </div>
+                  )}
+
             <table className="stat-table">
               <thead>
                 <tr>
@@ -446,13 +437,20 @@ export function ModelManager({
                 ))}
               </tbody>
             </table>
-          </div>
+          </div></details>
         )}
 
-        <div className="modal-foot">
-          <span className="mono-note" data-testid="mm-compare-count">{t(lang, 'model.compare.selected', { n: selectedIds.length })}</span>
+        <div className="modal-foot mm-primary-foot">
+          <div className="mm-selection">
+            <strong data-testid="mm-compare-count">{lang === 'ko' ? `최적화 대상 ${pickedModels.length}개` : `${pickedModels.length} selected for optimization`}</strong>
+            {pickedModels.length > 0 && <div className="mono-note">{pickedModels.map((model) => model.name).join(' · ')}</div>}
+            {optimizerBlock && <div className="mono-note" role="status" data-testid="mm-optimization-block">{t(lang, optimizerBlock)}</div>}
+          </div>
           <span className="spacer" />
-          <button type="button" className="btn ghost" onClick={onClose} data-testid="mm-done">{t(lang, 'ct.close')}</button>
+          <button type="button" className="btn primary" data-testid="mm-optimizer" disabled={Boolean(optimizerBlock)}
+            data-count={pickedModels.length} onClick={() => onOptimize(selectedIds)}>
+            {lang === 'ko' ? `선택한 ${pickedModels.length}개로 최적화` : `Optimize ${pickedModels.length} selected`}
+          </button>
         </div>
       </div>
     </div>

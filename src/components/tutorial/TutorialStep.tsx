@@ -6,6 +6,7 @@ import { TUTORIAL_ACTIONS } from '../../tutorials/actionRegistry';
 import { findHelp } from '../../help/registry';
 import { findPreset, presetShortLabel } from '../../tutorials/presets';
 import { tutorialText } from '../../tutorials/localize';
+import type { ModelReadiness } from '../../tutorials/modelReadiness';
 import type { Tutorial, TutorialActionSpec, TutorialStep as Step, ValidationOutcome } from '../../tutorials/types';
 import { stepStatusGlyph, stepStatusText } from './TutorialProgress';
 
@@ -25,6 +26,9 @@ interface Props {
   busy: boolean;
   canPrev: boolean;
   canNext: boolean;
+  modelReadiness?: ModelReadiness[] | null;
+  onOpenModelOutput?: (id: string) => void;
+  onGoToFit?: () => void;
   onAction: (spec: TutorialActionSpec) => void;
   onHelp: (helpId: string) => void;
   onManual: (done: boolean) => void;
@@ -40,7 +44,7 @@ function statusTone(outcome?: ValidationOutcome): 'pass' | 'pending' | 'fail' {
 }
 
 export function TutorialStep({
-  lang, step, index, total, outcome, busy, canPrev, canNext,
+  lang, step, index, total, outcome, busy, canPrev, canNext, modelReadiness, onOpenModelOutput, onGoToFit,
   onAction, onHelp, onManual, onSkip, onReopen, onPrev, onNext, onValidate,
 }: Props) {
   const [hintOpen, setHintOpen] = useState(false);
@@ -50,6 +54,8 @@ export function TutorialStep({
     : status === 'pass' ? stepStatusText(lang, 'COMPLETED') : status === 'fail' ? stepStatusText(lang, 'FAILED') : stepStatusText(lang, 'IN_PROGRESS');
   const action = step.action;
   const definition = TUTORIAL_ACTIONS[action.action];
+  const readyCount = modelReadiness?.filter((row) => row.modelId).length ?? 0;
+  const modelBlocked = Boolean(modelReadiness && readyCount < modelReadiness.length);
   const extraPresets = (action.presetIds ?? []).map((id) => findPreset(id)).filter((preset): preset is NonNullable<typeof preset> => Boolean(preset));
   const helpDoc = step.helpId ? findHelp(step.helpId) : undefined;
 
@@ -79,11 +85,29 @@ export function TutorialStep({
         </div>
       )}
 
+      {modelReadiness && (
+        <section className="tut-model-readiness" data-testid="tut-model-readiness" data-ready={readyCount}>
+          <strong>{lang === 'ko' ? `모형 저장 ${readyCount} / ${modelReadiness.length}` : `Models saved ${readyCount} / ${modelReadiness.length}`}</strong>
+          <ul>
+            {modelReadiness.map((row) => (
+              <li key={row.response} data-testid="tut-model-row" data-response={row.response} data-ready={Boolean(row.modelId)}>
+                <span>{row.response}</span>
+                {row.modelId ? <span className="tut-model-ok">{lang === 'ko' ? '✓ 저장됨' : '✓ Saved'}</span> :
+                  <button type="button" className="link-btn" data-testid="tut-recover-model"
+                    onClick={() => row.outputId ? onOpenModelOutput?.(row.outputId) : onGoToFit?.()}>
+                    {row.outputId ? (lang === 'ko' ? '결과 카드 열기' : 'Open result card') : (lang === 'ko' ? '적합 단계로' : 'Go to model fitting')}
+                  </button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="tut-actions">
         <button
           type="button"
           className="btn primary"
-          disabled={busy}
+          disabled={busy || (action.action === 'open-optimizer' && modelBlocked)}
           onClick={() => onAction(action)}
           data-testid={`tut-action-${action.action}`}
         >

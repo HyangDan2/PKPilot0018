@@ -140,9 +140,11 @@ async function composeFigure(page, { exportPng = true } = {}) {
   await page.click('[data-testid=gl-save]');
   await wait(page, 300);
   if (exportPng) {
-    const download = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-    await page.click('[data-testid=gl-export-png-300]');
+    await page.getByTestId('gl-export-open').click();
+    const download = page.waitForEvent('download', { timeout: 15000 });
+    await page.getByTestId('ge-download').click();
     await download;
+    await page.getByTestId('ge-close').click();
     await wait(page, 900);
   }
   await page.click('[data-testid=gl-close]');
@@ -157,7 +159,7 @@ async function clickIfPresent(page, selector) {
   return true;
 }
 
-async function handleAction(page, action) {
+async function handleAction(page, action, flagship = false) {
   const selector = `[data-testid=tut-action-${action}]`;
   switch (action) {
     case 'load-sample':
@@ -192,7 +194,7 @@ async function handleAction(page, action) {
       await wait(page, 250);
       return;
     case 'open-model-manager':
-      await saveModelCards(page);
+      if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return; // the step advanced as the models were stored
       await page.waitForSelector('[data-testid=model-manager]', { timeout: 8000 });
       await wait(page, 200);
@@ -200,12 +202,12 @@ async function handleAction(page, action) {
       await wait(page, 250);
       return;
     case 'open-chart':
-      await saveModelCards(page);
+      if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return;
       await wait(page, 700);
       return;
     case 'open-optimizer':
-      await saveModelCards(page);
+      if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return;
       await page.waitForSelector('[data-testid=optimizer]', { timeout: 8000 });
       await page.click('[data-testid=opt-run]');
@@ -280,6 +282,32 @@ async function runTutorial(page, tutorialId) {
       step = next;
       continue;
     }
+    if (tutorialId === 'tutorial-rsm-001' && step === 'store-models') {
+      const list = page.getByTestId('tut-model-readiness');
+      if (await list.getAttribute('data-ready') === '0') {
+        if (await page.getByTestId('tut-next').isEnabled()) throw new Error('Next allowed without models');
+        await page.getByTestId('tut-prev').click();
+        if (await currentStepId(page) !== 'fit-models') throw new Error('Previous did not stay on completed fitting step');
+        await page.getByTestId('tut-next').click();
+        if (await currentStepId(page) !== 'store-models') throw new Error('Next did not return to storage');
+      }
+      for (let count = Number(await list.getAttribute('data-ready')); count < 4; count++) {
+        await list.getByTestId('tut-recover-model').first().click();
+        await page.locator('.out-card.focused').getByTestId('card-save-model').click();
+        await page.waitForFunction((want) => document.querySelector('[data-testid=tut-model-readiness]')?.getAttribute('data-ready') === String(want)
+          || (want === 4 && document.querySelector('[data-testid=tutorial-step]')?.getAttribute('data-step-id') === 'contour'), count + 1);
+        if (count === 0) {
+          await page.locator('.out-card.focused').getByTestId('card-save-model').click();
+          await page.getByTestId('tut-action-open-model-manager').click();
+          if (await page.getByTestId('mm-item').count() !== 1) throw new Error('Same fit saved twice');
+          await page.getByTestId('mm-close').click();
+        }
+      }
+      record('flagship resolves four missing saves by their result cards; previous/next stays put', true);
+      if (await currentStepId(page) === 'store-models') await page.getByTestId('tut-next').click();
+      step = await currentStepId(page);
+      continue;
+    }
     const button = page.locator('[data-testid=tutorial-step] [data-testid^=tut-action-]').first();
     if (!(await button.count())) break;
     const testid = await button.getAttribute('data-testid');
@@ -292,7 +320,7 @@ async function runTutorial(page, tutorialId) {
       const message = (await page.locator('[data-testid=tut-message]').allInnerTexts()).join(' | ');
       throw new Error(`step ${step} did not advance after ${action}: ${await stepStatus(page)} :: toast=${toast} :: message=${message}`);
     }
-    await handleAction(page, action);
+    await handleAction(page, action, tutorialId === 'tutorial-rsm-001');
     if (process.env.SHOT_MATCH && new RegExp(process.env.SHOT_MATCH).test(action)) {
       await wait(page, 500);
       await shot(page, `step-${tutorialId}-${action}`);

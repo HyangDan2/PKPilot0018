@@ -195,6 +195,7 @@ async function writeAutosave(page, state) {
       await picks.nth(0).check();
       await picks.nth(1).check();
       await page.waitForTimeout(300);
+      await page.locator('.mm-compare > summary').click();
       await page.click('[data-testid=mm-overlaid]');
       await page.waitForSelector('[data-testid=out-card] >> nth=-1');
       await page.waitForTimeout(1200);
@@ -269,7 +270,8 @@ async function writeAutosave(page, state) {
         await picks2.nth(0).check();
         await picks2.nth(1).check();
         await page.waitForTimeout(300);
-        const warn = await page.locator('[data-testid=mm-overlaid-interval]').innerText();
+        await page.locator('.mm-compare > summary').click();
+      const warn = await page.locator('[data-testid=mm-overlaid-interval]').innerText();
         check('the manager names the blocked model', /Speed|Yield/.test(warn), warn.replace(/\s+/g, ' ').slice(0, 90));
         check('the manager states why it is blocked', /covariance|공분산/.test(warn), warn.replace(/\s+/g, ' ').slice(-60));
         await page.click('[data-testid=mm-overlaid]');

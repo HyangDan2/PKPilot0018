@@ -248,18 +248,21 @@ async function clippedTexts(page) {
     await page.click('[data-testid=cd-apply]');
     await page.waitForSelector('[data-testid=chart-drawer]', { state: 'detached' });
 
-    // Export tab: DPI × physical size -> exact pixels, and a real PNG copy.
-    await openDrawer(page, 0, 'export');
-    const sizeText = await page.locator('[data-testid=cd-export-size]').innerText();
-    check('export box equals physical size × DPI', sizeText.includes('1890 × 1181') && sizeText.includes('160 × 100 mm') && sizeText.includes('300 DPI'), sizeText);
-    await page.click('[data-testid=cd-dpi-600]');
+    // Export dialog: DPI × physical size -> exact pixels, and a real PNG copy.
+    await frame(page, 0).hover();
+    await frame(page, 0).locator('[data-testid=chart-export]').click();
+    await page.waitForSelector('[data-testid=graph-export-dialog]');
+    await page.selectOption('[data-testid=ge-format]', 'png');
+    const sizeText = await page.locator('[data-testid=ge-size]').innerText();
+    check('export box equals physical size × DPI', sizeText.includes('1890 × 1181') && sizeText.includes('300 DPI'), sizeText);
+    await page.selectOption('[data-testid=ge-dpi]', '600');
     await page.waitForTimeout(200);
-    const size600 = await page.locator('[data-testid=cd-export-size]').innerText();
+    const size600 = await page.locator('[data-testid=ge-size]').innerText();
     check('600 DPI doubles the pixel box', size600.includes('3780 × 2362'), size600);
-    await page.click('[data-testid=cd-dpi-300]');
+    await page.selectOption('[data-testid=ge-dpi]', '300');
     await page.waitForTimeout(150);
-    await shotElement(page, page.locator('[data-testid=chart-drawer]'), 'drawer_export_desktop.png');
-    await page.click('[data-testid=cd-export-copy]');
+    await shotElement(page, page.locator('[data-testid=graph-export-dialog]'), 'drawer_export_desktop.png');
+    await page.click('[data-testid=ge-copy]');
     await page.waitForTimeout(1600);
     const clipTypes = await page.evaluate(async () => {
       try {
@@ -271,7 +274,7 @@ async function clippedTexts(page) {
     // outcome, so the toast is the fallback evidence.
     const copyToast = (await page.locator('.toast').allInnerTexts()).some((text) => /copied|복사/i.test(text));
     check('Copy PNG puts an image on the clipboard', clipTypes.includes('image/png') || copyToast, clipTypes.length ? clipTypes.join(',') : 'clipboard read refused; app toast reported the copy');
-    await page.click('[data-testid=cd-cancel]');
+    await page.click('[data-testid=ge-close]');
     await page.waitForTimeout(250);
 
     // Zoom view.

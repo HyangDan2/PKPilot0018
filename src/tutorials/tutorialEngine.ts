@@ -72,7 +72,7 @@ export function completionKind(tutorial: Tutorial, progress: TutorialProgress): 
  * the state contradicts the rule): completion is never restored from storage
  * alone, which is what keeps a vanished practice project from reading as done.
  */
-export function evaluateSession(tutorial: Tutorial, progress: TutorialProgress, facts: WorkspaceFacts): EvaluationResult {
+export function evaluateSession(tutorial: Tutorial, progress: TutorialProgress, facts: WorkspaceFacts, options: { preserveCurrentStep?: boolean } = {}): EvaluationResult {
   let next: TutorialProgress = { ...progress, steps: { ...progress.steps } };
   const outcomes: Record<string, ValidationOutcome> = {};
   let changed = false;
@@ -118,7 +118,7 @@ export function evaluateSession(tutorial: Tutorial, progress: TutorialProgress, 
   const open = nextOpenStep(tutorial, next);
   // Keep a manually chosen current step while it is still open.
   const keepCurrent = next.currentStepId && next.steps[next.currentStepId] && next.steps[next.currentStepId].status !== 'COMPLETED' && next.steps[next.currentStepId].status !== 'SKIPPED';
-  if (!keepCurrent && open && open !== next.currentStepId) {
+  if (!options.preserveCurrentStep && !keepCurrent && open && open !== next.currentStepId) {
     next = { ...next, currentStepId: open };
     changed = true;
   }

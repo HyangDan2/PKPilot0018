@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChartSpec, Lang, OutputDoc } from '../types';
-import type { ChartConfig } from '../lib/chartConfig';
+import type { ChartConfig, ExportConfig } from '../lib/chartConfig';
 import { renderChart, resolveStandaloneSvg } from '../lib/charts';
 import { downloadBlob, downloadFile } from '../lib/project';
-import { svgToPngWithConfig } from '../lib/chartExport';
+import { resolveExportSize, svgToPngWithConfig } from '../lib/chartExport';
 import { t } from '../lib/i18n';
 import { PRODUCT } from '../config/product';
 import { ChartCanvas } from './ChartFrame';
@@ -39,6 +39,7 @@ import {
   type PanelKind,
 } from '../lib/graphLayout';
 import { IconX } from './Icons';
+import { GraphExportDialog } from './GraphExportDialog';
 
 interface Props {
   lang: Lang;
@@ -119,6 +120,7 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
   const [doc, setDocState] = useState<LayoutDoc>(historyRef.current.state());
   const [selected, setSelected] = useState<string[]>([]);
   const [scale, setScale] = useState(2.4);
+  const [showExport, setShowExport] = useState(false);
   const [stylePreset, setStylePreset] = useState('engineering');
   const [drag, setDrag] = useState<null | {
     kind: 'move' | 'resize';
@@ -224,27 +226,38 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
     setPreview(null);
   };
 
-  const exportFigure = async (format: 'svg' | 'png', dpi = 300) => {
-    const svg = layoutSvg(view, (panel) => ({ svg: resolveStandaloneSvg(renderChart(panel.chart, { width: 640, config: panel.config })) }));
-    if (format === 'svg') {
+  const renderExport = (config: ExportConfig) => {
+    const background = config.background === 'current' ? view.page.background : config.background === 'white' ? '#ffffff' : 'none';
+    const source = { ...view, page: { ...view.page, background } };
+    const svg = layoutSvg(source, (panel) => ({ svg: resolveStandaloneSvg(renderChart(panel.chart, { width: 640, config: panel.config })) }));
+    const size = resolveExportSize(config);
+    // Keep layout coordinates (viewBox) intact; sizing overrides only affect the exported copy.
+    const dimensions = config.widthPx > 0 && config.heightPx > 0
+      ? `width="${size.widthPx}" height="${size.heightPx}"`
+      : `width="${size.physicalWidth}${size.physicalUnit}" height="${size.physicalHeight}${size.physicalUnit}"`;
+    return svg.replace(/(<svg[^>]*?)width="[^"]+" height="[^"]+"/, (_match, opening: string) => `${opening}${dimensions}`);
+  };
+
+  const exportFigure = async (config: ExportConfig) => {
+    const svg = renderExport(config);
+    if (config.format === 'svg') {
       downloadFile(figureFileName(view, 'svg'), svg, 'image/svg+xml');
       onToast(t(lang, 'gl.exported'));
       onExported?.('svg');
       return;
     }
-    const raster = await svgToPngWithConfig(svg, pageExportConfig(view, 'png', dpi));
+    const raster = await svgToPngWithConfig(svg, config);
     if (!raster) {
       onToast(t(lang, 'gl.exportFailed'));
       return;
     }
-    downloadBlob(figureFileName(view, 'png', dpi), raster.blob);
-    onToast(t(lang, 'gl.exportedDpi', { dpi }));
-    onExported?.('png', dpi);
+    downloadBlob(figureFileName(view, 'png', config.dpi), raster.blob);
+    onToast(t(lang, 'gl.exportedDpi', { dpi: config.dpi }));
+    onExported?.('png', config.dpi);
   };
 
-  const copyFigure = async () => {
-    const svg = layoutSvg(view, (panel) => ({ svg: resolveStandaloneSvg(renderChart(panel.chart, { width: 640, config: panel.config })) }));
-    const raster = await svgToPngWithConfig(svg, pageExportConfig(view, 'png', 300));
+  const copyFigure = async (config: ExportConfig) => {
+    const raster = await svgToPngWithConfig(renderExport(config), config);
     if (!raster) {
       onToast(t(lang, 'gl.exportFailed'));
       return;
@@ -254,7 +267,7 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
       await navigator.clipboard.write([item]);
       onToast(t(lang, 'gl.copied'));
     } catch {
-      downloadBlob(figureFileName(view, 'png', 300), raster.blob);
+      downloadBlob(figureFileName(view, 'png', config.dpi), raster.blob);
       onToast(t(lang, 'gl.copyFallback'));
     }
   };
@@ -308,6 +321,7 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
         <b>{t(lang, 'gl.title')}</b>
         <span className="gl-page-label" data-testid="gl-page-label">{view.page.preset} · {view.page.widthMm}×{view.page.heightMm} mm</span>
         <span className="spacer" />
+        <button type="button" className="btn primary" onClick={() => setShowExport(true)} data-testid="gl-export-open">{t(lang, 'ct.export')}</button>
         <button type="button" className="icon-btn" onClick={doUndo} data-testid="gl-undo" title={t(lang, 'edit.undo')}>↶</button>
         <button type="button" className="icon-btn" onClick={doRedo} data-testid="gl-redo" title={t(lang, 'edit.redo')}>↷</button>
         <button type="button" className="icon-btn" onClick={() => { onSave(view); onClose(); }} data-testid="gl-close" aria-label={t(lang, 'ct.close')}><IconX size={14} /></button>
@@ -403,13 +417,8 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
           </section>
 
           <section>
-            <h4>{t(lang, 'gl.output')}</h4>
+            <h4>{lang === 'ko' ? '레이아웃 파일' : 'Layout file'}</h4>
             <div className="gl-tools">
-              <button type="button" onClick={() => exportFigure('svg')} data-testid="gl-export-svg">SVG</button>
-              {[150, 300, 600].map((dpi) => (
-                <button key={dpi} type="button" onClick={() => void exportFigure('png', dpi)} data-testid={`gl-export-png-${dpi}`}>PNG {dpi}</button>
-              ))}
-              <button type="button" onClick={() => void copyFigure()} data-testid="gl-copy">{t(lang, 'gl.copy')}</button>
               <button type="button" onClick={saveLayout} data-testid="gl-save">{t(lang, 'gl.save')}</button>
               <button type="button" onClick={() => fileRef.current?.click()} data-testid="gl-load">{t(lang, 'gl.load')}</button>
             </div>
@@ -538,6 +547,15 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
         </aside>
       </div>
 
+      {showExport && <GraphExportDialog
+        lang={lang}
+        kind="layout"
+        initial={{ ...pageExportConfig(view, 'png'), background: 'current' }}
+        onClose={() => setShowExport(false)}
+        onDownload={exportFigure}
+        onCopy={copyFigure}
+        note={view.panels.some((panel) => panel.kind === 'chart' && panel.raster) ? t(lang, 'gl.rasterNote') : undefined}
+      />}
       <input ref={fileRef} type="file" accept=".json,.sigrun.json,application/json" style={{ display: 'none' }} onChange={(event) => { const file = event.target.files?.[0]; if (file) loadLayout(file); event.target.value = ''; }} />
       <input ref={imageRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(event) => { const file = event.target.files?.[0]; if (file) insertImage(file); event.target.value = ''; }} />
     </div>

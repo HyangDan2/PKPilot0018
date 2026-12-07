@@ -25,3 +25,27 @@ Baseline: `0ce67d974ec5`. Scope: beta only, no production deployment.
 ## Held
 
 Adj. SS, F and R² differences from the user's original comparison remain unverified. Do not change the DOE engine before controlling for fit rows, model terms and coding on matched inputs. No company data was used or uploaded. CCD design generation unchanged. The full work scenario is not a release pass yet.
+
+## Second checkpoint: model management, tutorial and graph export
+
+### UI and contracts
+
+- The Model Manager starts as one compact list. Row details are collapsed, ancillary edits live under an action disclosure, and viewing a row never selects it. Compare/overlaid view are secondary tools, not separate optimizer selections. Closing and reopening the manager does not silently substitute a viewed model.
+- The workspace and tutorial both call `openOptimizer(ids, initial?)` in `App.tsx`. That resolves the exact stored IDs through `resolveOptimizerSelection`; both go through the same ResponseOptimizer and solver. Tutorial goals are edit-able initial values, not a second executor. There is no fallback candidate for an empty selection.
+- The tutorial identifies the four models by sample sheet and response column IDs, shows missing ones, and opens the existing result card to save. Re-saving an identical tracked fit does not create a second model; manual duplication remains available. New RSM training fingerprints include the response as well as the factors, so a response edit invalidates a newly fitted model. No project file schema change or rewrite of legacy fingerprints.
+- Going back to a completed step no longer snaps the user to a later step. A pending, guided step can still advance once its evidence qualifies. Missing prerequisites block the actual optimizer action even if the user browses to that step through navigation.
+- Single charts and graph layouts both use GraphExportDialog. PNG/SVG, PNG DPI, copy, and size/background settings are in one place. Layout export settings apply only to the exported copy. Worksheet selection CSV and whole output/report export are separate actions and remain available.
+
+### Synthetic DOE check (no company data)
+
+Independent NumPy complete-case OLS matched the app for an intentionally unbalanced coded two-factor design with five center points and one missing response. The matched model `Y ~ 1 + A + B + A:B` used 12 rows: Total SS 2084.916666667, Error SS 136.740331492, A Adj. SS 1243.759668508, A F 72.766222222, R² 0.934414486. In the independent reference, adding a center-point indicator on the same rows changed Error SS to 34.8, A Adj. SS to 1270.588235294, A F to 255.578093306 and R² to 0.983308685. That is a demonstration of model-specification sensitivity, not an explanation of the user's original discrepancy. CCD and factorial engine unchanged. The original work dataset still requires PO-side comparison with identical included rows, coded factors, terms and curvature treatment.
+
+### Rerun locally
+
+- `npm run typecheck && npm test && npm run build`
+- `npm run qa:stats` with the pinned Python reference stack.
+- `ONLY=tutorial-rsm-001 npm run qa:tutorials`: use the missing-model buttons and actual Save Model cards, check previous/next and duplicate prevention, then proceed through optimization, profiler and layout export.
+- `npm run build:portable && npm run qa:portable`: verifies workspace model/optimizer and graph layout offline.
+- `node tools/e2e_uat_graph_export.cjs`: after portable build, verifies PNG/SVG, DPI and clipboard-denied PNG fallback in Korean desktop/mobile Chromium with network blocked.
+
+Beta only. No release or change to production main.

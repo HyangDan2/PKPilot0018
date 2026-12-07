@@ -4,6 +4,7 @@ import { lt } from '../../lib/localized';
 import { tutorialText } from '../../tutorials/localize';
 import { findTutorial, TUTORIALS } from '../../tutorials/registry';
 import type { TutorialProgress, ValidationOutcome, TutorialActionSpec } from '../../tutorials/types';
+import type { ModelReadiness } from '../../tutorials/modelReadiness';
 import type { TutorialSummaryData } from '../../tutorials/tutorialEngine';
 import { findSample } from '../../samples/registry';
 import { TutorialProgress as ProgressView } from './TutorialProgress';
@@ -42,6 +43,8 @@ interface Props {
   onNext: () => void;
   onValidate: () => void;
   onSelectStep: (stepId: string) => void;
+  modelReadiness?: ModelReadiness[] | null;
+  onOpenModelOutput?: (id: string) => void;
   onRestart: () => void;
   onReview: () => void;
   onSavePractice: () => void;
@@ -64,6 +67,9 @@ export function TutorialRunner(props: Props) {
   if (!tutorial) return null;
   const index = Math.max(0, tutorial.steps.findIndex((step) => step.id === progress.currentStepId));
   const current = tutorial.steps[index] ?? tutorial.steps[0];
+  const readiness = (current.validation?.kind === 'model-stored' || current.action.action === 'open-optimizer') ? props.modelReadiness : null;
+  const fitStep = tutorial.steps.find((step) => step.validation?.kind === 'analysis-output' && step.validation.requireModel);
+  const modelBlocked = Boolean(readiness?.some((row) => !row.modelId));
   const sampleTitles = tutorial.sampleIds.map((id) => findSample(id)).filter((sample): sample is NonNullable<typeof sample> => Boolean(sample));
   const nextTutorial = tutorial.nextTutorialId ? findTutorial(tutorial.nextTutorialId) : undefined;
 
@@ -137,7 +143,10 @@ export function TutorialRunner(props: Props) {
             outcome={outcomes[current.id]}
             busy={busy}
             canPrev={index > 0}
-            canNext={index < tutorial.steps.length - 1}
+            canNext={index < tutorial.steps.length - 1 && !modelBlocked}
+            modelReadiness={readiness}
+            onOpenModelOutput={props.onOpenModelOutput}
+            onGoToFit={fitStep ? () => onSelectStep(fitStep.id) : undefined}
             onAction={onAction}
             onHelp={onHelp}
             onManual={onManual}

@@ -490,18 +490,21 @@ async function axisMin(card) {
     check('one style is applied to every chart panel', darkCharts > 0, String(darkCharts));
     await page.screenshot({ path: path.join(OUT, 'phase3-3d-layout-arranged.png') });
 
+    await page.click('[data-testid=gl-export-open]');
+    await page.selectOption('[data-testid=ge-format]', 'svg');
     const [svgDownload] = await Promise.all([
       page.waitForEvent('download'),
-      page.click('[data-testid=gl-export-svg]'),
+      page.click('[data-testid=ge-download]'),
     ]);
     const svgText = fs.readFileSync(await svgDownload.path(), 'utf8');
     const panelMatches = (svgText.match(/data-panel="/g) || []).length;
     check('the figure exports as one SVG with every panel', svgText.includes('class="sigrun-figure"') && panelMatches >= 6, `${panelMatches} panels · ${svgText.length} bytes`);
     fs.writeFileSync(path.join(OUT, 'phase3-3d-figure.svg'), svgText);
 
+    await page.selectOption('[data-testid=ge-format]', 'png');
     const [pngDownload] = await Promise.all([
       page.waitForEvent('download'),
-      page.click('[data-testid=gl-export-png-300]'),
+      page.click('[data-testid=ge-download]'),
     ]);
     check('the figure exports as a 300 DPI PNG named for the page', /300dpi\.png$/.test(pngDownload.suggestedFilename()), pngDownload.suggestedFilename());
     const pngPath = path.join(OUT, 'phase3-3d-figure-300dpi.png');
@@ -523,6 +526,7 @@ async function axisMin(card) {
     })();
     check('the PNG carries its DPI in the pHYs chunk', dpi === 300, `${dpi} dpi`);
 
+    await page.click('[data-testid=ge-close]');
     const [layoutDownload] = await Promise.all([
       page.waitForEvent('download'),
       page.click('[data-testid=gl-save]'),

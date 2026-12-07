@@ -19,6 +19,8 @@ import { TutorialRunner } from './components/tutorial/TutorialRunner';
 import { ModelManager } from './components/ModelManager';
 import { ResponseOptimizer } from './components/ResponseOptimizer';
 import { PredictionProfiler } from './components/PredictionProfiler';
+import { resolveOptimizerSelection } from './lib/optimizerLaunch';
+import { tutorialModelReadiness } from './tutorials/modelReadiness';
 import type { FactorSettings, OptimizerResult, ResponseSettings } from './lib/optimizationTypes';
 import { ImportDialog, type PreviewSheet } from './components/ImportDialog';
 import { GraphLayoutEditor } from './components/GraphLayoutEditor';
@@ -32,6 +34,7 @@ import {
   defaultModelName,
   deleteStoredModel,
   duplicateStoredModel,
+  findEquivalentStoredModel,
   mergeStoredModels,
   parseStoredModels,
   refitStoredModel,
@@ -360,7 +363,8 @@ export default function App() {
   const [figures, setFigures] = useState<LayoutDoc[]>([]);
   const [modelManagerOpen, setModelManagerOpen] = useState(false);
   /** Stage 3C: the response optimiser works on the models the manager hands over. */
-  const [optimizerModels, setOptimizerModels] = useState<StoredModel[] | null>(null);
+  const [optimizerLaunch, setOptimizerLaunch] = useState<{ models: StoredModel[]; initial?: TutorialOptimizerSpec } | null>(null);
+  const [pickedModelIds, setPickedModelIds] = useState<string[]>([]);
   const [profilerState, setProfilerState] = useState<{
     models: StoredModel[];
     responses: ResponseSettings[];
@@ -390,7 +394,7 @@ export default function App() {
   const [exitPrompt, setExitPrompt] = useState(false);
   /** WO-01 F-REL-01: the practice could not be written; the session stays open. */
   const [practiceSaveFailure, setPracticeSaveFailure] = useState<string | null>(null);
-  const [optimizerTutorial, setOptimizerTutorial] = useState<TutorialOptimizerSpec | null>(null);
+  const pinnedTutorialStep = useRef<{ sessionId: string; stepId: string } | null>(null);
   const [dialogNonce, setDialogNonce] = useState(0);
   const practiceSnapshot = useRef<{
     worksheets: Worksheet[];
@@ -1280,6 +1284,11 @@ export default function App() {
       toast(t(lang, 'toast.modelNone'));
       return;
     }
+    const existing = findEquivalentStoredModel(storedModels, draft);
+    if (existing) {
+      toast(t(lang, 'toast.modelAlreadySaved', { name: existing.name }));
+      return;
+    }
     const base = defaultModelName(draft);
     const model = createStoredModel(draft, uniqueModelName(storedModels, base));
     setStoredModels((prev) => [...prev, model]);
@@ -1560,14 +1569,13 @@ export default function App() {
 
   /* ── Stage 3C: response optimizer and prediction profiler ─────────── */
 
-  /** Open the optimiser on the models picked in the manager. */
-  const openOptimizer = (models: StoredModel[]) => {
-    if (!models.length) {
-      toast(t(lang, 'toast.optimizerNoModel'));
-      return;
-    }
-    setOptimizerModels(models);
+  /** Both workspace and guided buttons submit explicit model IDs here. */
+  const openOptimizer = (ids: string[], initial?: TutorialOptimizerSpec): string | null => {
+    const { models, problem } = resolveOptimizerSelection(ids, storedModels, worksheets);
+    if (problem) return problem;
+    setOptimizerLaunch({ models, initial });
     setModelManagerOpen(false);
+    return null;
   };
 
   /** The optimiser's answer becomes one output card: conditions, predictions, alternatives. */
@@ -1653,7 +1661,7 @@ export default function App() {
       sheetId: sheet.id,
     };
     focusDoc(doc);
-    setOptimizerModels(null);
+    setOptimizerLaunch(null);
   };
 
   /** The profiler opens at the optimiser's best condition. */
@@ -1664,7 +1672,7 @@ export default function App() {
     models: StoredModel[];
   }) => {
     lastOptimizer.current = payload;
-    setOptimizerModels(null);
+    setOptimizerLaunch(null);
     setProfilerState({
       models: payload.models,
       responses: payload.responses,
@@ -1924,15 +1932,41 @@ export default function App() {
     }]);
   };
 
-  const tutorialFacts = (): WorkspaceFacts => ({
-    worksheets,
-    activeSheetId,
-    outputs,
-    models: storedModels,
-    figures,
-    events: tutorialEvents,
-    practice,
-  });
+  const optimizationReadiness = () => {
+    const tutorial = tutorialSession ? findTutorial(tutorialSession.tutorialId) : undefined;
+    if (!tutorial) return null;
+    const wanted = tutorial.steps.find((step) => step.action.optimizer)?.action.optimizer?.responses;
+    if (!wanted?.length) return null;
+    const rule = tutorial.steps.map((step) => step.validation).find((validation) =>
+      validation?.kind === 'model-stored' && wanted.every(({ response }) => validation.responses?.includes(response)));
+    if (rule?.kind !== 'model-stored') return null;
+    const sampleId = tutorial?.sampleIds[0];
+    const sampleEvent = [...tutorialEvents].reverse().find((event) => event.type === 'sample-loaded' && event.payload.sampleId === sampleId);
+    const matchingSheets = worksheets.filter((ws) => rule.responses?.every((response) =>
+      ws.columns.some((col) => col.name === response)));
+    // On a resumed session events may be absent. Do not guess if two worksheets match.
+    const sampleSheet = sampleEvent
+      ? matchingSheets.find((ws) => ws.id === sampleEvent.payload.sheetId)
+      : matchingSheets.length === 1 ? matchingSheets[0] : undefined;
+    return tutorialModelReadiness(rule, sampleSheet, storedModels, outputs);
+  };
+
+  const shouldPreserveTutorialStep = () => tutorialSession
+    && pinnedTutorialStep.current?.sessionId === tutorialSession.sessionId
+    && pinnedTutorialStep.current.stepId === tutorialSession.currentStepId;
+
+  const tutorialFacts = (): WorkspaceFacts => {
+    const readiness = optimizationReadiness();
+    return {
+      worksheets,
+      activeSheetId,
+      outputs,
+      models: readiness ? storedModels.filter((model) => readiness.some((row) => row.modelId === model.id)) : storedModels,
+      figures,
+      events: tutorialEvents,
+      practice,
+    };
+  };
 
   const persistProgress = (progress: TutorialProgress) => {
     // The panel keeps the progress whether or not the browser stored it (WO-TQA-11):
@@ -1953,7 +1987,7 @@ export default function App() {
     if (!tutorialSession) return;
     const tutorial = findTutorial(tutorialSession.tutorialId);
     if (!tutorial) return;
-    const result = evaluateSession(tutorial, tutorialSession, tutorialFacts());
+    const result = evaluateSession(tutorial, tutorialSession, tutorialFacts(), { preserveCurrentStep: Boolean(shouldPreserveTutorialStep()) });
     setTutorialOutcomes(result.outcomes);
     if (result.changed) {
       setTutorialSession(result.progress);
@@ -2065,6 +2099,7 @@ export default function App() {
     }
     setPractice({ id: projectId, mode: useCurrent ? 'current' : 'isolated', tutorialId, sampleIds: [...tutorial.sampleIds], sessionId: progress.sessionId });
     setTutorialEvents([]);
+    lastOptimizer.current = null;
     setTutorialOutcomes({});
     setTutorialSession(progress);
     persistProgress(progress);
@@ -2285,10 +2320,11 @@ export default function App() {
     setTutorialSession(null);
     setTutorialOutcomes({});
     setTutorialEvents([]);
+    lastOptimizer.current = null;
     setTutorialPanel('closed');
     setExitPrompt(false);
     setTutorialMessage(null);
-    setOptimizerTutorial(null);
+    setOptimizerLaunch(null);
     setBackupPrompt(null);
     setPracticeSaveFailure(null);
   };
@@ -2493,6 +2529,7 @@ export default function App() {
     setTutorialSession(progress);
     setTutorialOutcomes({});
     setTutorialEvents([]);
+    lastOptimizer.current = null;
     setReviewingTutorial(false);
     persistProgress(progress);
     setTutorialPanel('open');
@@ -2555,9 +2592,12 @@ export default function App() {
   };
 
   const tutorialModelsFor = (spec: TutorialChartSpec): StoredModel[] => {
-    let list = storedModels;
+    const readiness = optimizationReadiness();
+    let list = readiness
+      ? storedModels.filter((model) => readiness.some((row) => row.modelId === model.id && (!spec.responses?.length || spec.responses.includes(row.response))))
+      : storedModels;
     if (spec.modelNames?.length) list = list.filter((model) => spec.modelNames?.includes(model.name));
-    if (spec.responses?.length) list = list.filter((model) => spec.responses?.some((name) => model.response.name.includes(name)));
+    if (!readiness && spec.responses?.length) list = list.filter((model) => spec.responses?.includes(model.response.name));
     return list;
   };
 
@@ -2595,26 +2635,28 @@ export default function App() {
   };
 
   const bridgeOpenOptimizer = (spec?: TutorialOptimizerSpec): ActionResult => {
-    let list = storedModels;
-    if (spec?.responses.length) {
-      const wanted = spec.responses.map((response) => response.response);
-      list = storedModels.filter((model) => wanted.includes(model.response.name));
-      const missing = wanted.filter((name) => !list.some((model) => model.response.name === name));
-      if (missing.length) return tutorialFail('missing-models', t(lang, 'tut.needModelsNamed', { names: missing.join(', ') }));
-    }
-    if (!list.length) return tutorialFail('no-model', t(lang, 'tut.needModels'));
-    setOptimizerTutorial(spec ?? null);
-    setOptimizerModels(list);
-    setModelManagerOpen(false);
-    return { ok: true, message: t(lang, 'tut.optimizerOpened') };
+    const readiness = optimizationReadiness();
+    const picks = spec?.responses.length ? spec.responses.map(({ response }) => ({
+      response,
+      id: readiness
+        ? readiness.find((row) => row.response === response)?.modelId
+        : [...storedModels].reverse().find((model) => model.response.name === response)?.id,
+    })) : storedModels.map((model) => ({ response: model.response.name, id: model.id }));
+    const missing = picks.filter((pick) => !pick.id).map((pick) => pick.response);
+    if (missing.length) return tutorialFail('missing-models', t(lang, 'tut.needModelsNamed', { names: missing.join(', ') }));
+    const issue = openOptimizer(picks.flatMap((pick) => pick.id ? [pick.id] : []), spec);
+    return issue ? tutorialFail('optimizer-selection', t(lang, issue)) : { ok: true, message: t(lang, 'tut.optimizerOpened') };
   };
 
   const bridgeOpenProfiler = (): ActionResult => {
     const last = lastOptimizer.current;
-    if (!last) return tutorialFail('no-optimizer', t(lang, 'tut.needOptimizer'));
-    const point = last.result.solutions[0]?.settings ?? null;
-    setProfilerState({ models: last.models, responses: last.responses, factors: last.factors, point });
-    pushTutorialEvent('profiler-opened', { point, models: last.models.map((model) => model.response.name) });
+    if (!last?.result.solutions.length) return tutorialFail('no-optimizer', t(lang, 'tut.needOptimizer'));
+    const readiness = optimizationReadiness();
+    if (readiness && (last.models.length !== readiness.length || readiness.some((row) =>
+      !last.models.some((model) => model.id === row.modelId)))) {
+      return tutorialFail('optimizer-models-changed', t(lang, 'tut.needOptimizer'));
+    }
+    openProfilerFromOptimizer(last);
     return { ok: true, message: t(lang, 'tut.profilerOpened') };
   };
 
@@ -2639,7 +2681,7 @@ export default function App() {
     if (!tutorialSession) return tutorialFail('no-session', t(lang, 'tut.noSession'));
     const tutorial = findTutorial(tutorialSession.tutorialId);
     if (!tutorial) return tutorialFail('no-session', t(lang, 'tut.noSession'));
-    const result = evaluateSession(tutorial, tutorialSession, tutorialFacts());
+    const result = evaluateSession(tutorial, tutorialSession, tutorialFacts(), { preserveCurrentStep: Boolean(shouldPreserveTutorialStep()) });
     setTutorialOutcomes(result.outcomes);
     setTutorialSession(result.progress);
     persistProgress(result.progress);
@@ -2699,16 +2741,33 @@ export default function App() {
     const index = tutorial.steps.findIndex((step) => step.id === tutorialSession.currentStepId);
     const target = tutorial.steps[Math.max(0, Math.min(tutorial.steps.length - 1, index + offset))];
     if (!target || target.id === tutorialSession.currentStepId) return;
-    const next = setCurrentStep(tutorialSession, target.id);
-    setTutorialSession(next);
-    persistProgress(next);
+    selectTutorialStep(target.id);
   };
 
   const selectTutorialStep = (stepId: string) => {
     if (!tutorialSession) return;
+    const status = tutorialSession.steps[stepId]?.status;
+    // Reviewing a completed step stays put. An open step still advances when
+    // its real workspace requirement becomes satisfied.
+    pinnedTutorialStep.current = status === 'COMPLETED' || status === 'SKIPPED'
+      ? { sessionId: tutorialSession.sessionId, stepId } : null;
+    setTutorialMessage(null);
     const next = setCurrentStep(tutorialSession, stepId);
     setTutorialSession(next);
     persistProgress(next);
+  };
+
+  const openTutorialModelOutput = (outputId: string) => {
+    if (!outputs.some((out) => out.id === outputId)) return;
+    setFocusedOutput(outputId);
+    setMobileTab('output');
+    if (window.matchMedia('(max-width: 760px)').matches) setTutorialPanel('collapsed');
+    setOutputs((prev) => prev.map((out) => out.id === outputId && out.collapsed ? { ...out, collapsed: false } : out));
+    setTimeout(() => {
+      const card = document.getElementById(`card-${outputId}`);
+      card?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      card?.querySelector<HTMLButtonElement>('[data-testid="card-save-model"]')?.focus({ preventScroll: true });
+    }, 60);
   };
 
   const manualTutorialStep = (done: boolean) => {
@@ -2743,9 +2802,7 @@ export default function App() {
     const tutorial = findTutorial(tutorialSession.tutorialId);
     if (!tutorial || !tutorial.steps.length) return;
     setReviewingTutorial(true);
-    const next = setCurrentStep(tutorialSession, tutorial.steps[0].id);
-    setTutorialSession(next);
-    persistProgress(next);
+    selectTutorialStep(tutorial.steps[0].id);
   };
 
   const activeTutorial = tutorialSession ? findTutorial(tutorialSession.tutorialId) : undefined;
@@ -3509,15 +3566,18 @@ export default function App() {
           onContour={contourFromModel}
           onSurface={surfaceFromModel}
           onOverlaid={overlaidFromModels}
-          onOptimize={openOptimizer}
+          pickedIds={pickedModelIds}
+          onPickChange={setPickedModelIds}
+          optimizerBlock={resolveOptimizerSelection(pickedModelIds.filter((id) => storedModels.some((model) => model.id === id)), storedModels, worksheets).problem}
+          onOptimize={(ids) => { const problem = openOptimizer(ids); if (problem) toast(t(lang, problem)); }}
         />
       )}
 
-      {optimizerModels && (
+      {optimizerLaunch && (
         <ResponseOptimizer
           lang={lang}
-          models={optimizerModels}
-          initial={optimizerTutorial}
+          models={optimizerLaunch.models}
+          initial={optimizerLaunch.initial}
           onResult={(payload) => {
             lastOptimizer.current = payload;
             pushTutorialEvent('optimizer-run', {
@@ -3529,7 +3589,7 @@ export default function App() {
               models: payload.models.map((model) => model.response.name),
             });
           }}
-          onClose={() => { setOptimizerModels(null); setOptimizerTutorial(null); }}
+          onClose={() => setOptimizerLaunch(null)}
           onInsert={insertOptimizerResult}
           onProfiler={openProfilerFromOptimizer}
         />
@@ -3693,6 +3753,8 @@ export default function App() {
           onNext={() => moveTutorialStep(1)}
           onValidate={() => handleTutorialAction({ action: 'validate-result' })}
           onSelectStep={selectTutorialStep}
+          modelReadiness={optimizationReadiness()}
+          onOpenModelOutput={openTutorialModelOutput}
           onRestart={() => restartCurrentTutorial(tutorialSession.tutorialId)}
           onReview={reviewTutorial}
           onSavePractice={() => savePracticeProject(false)}

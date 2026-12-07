@@ -466,17 +466,11 @@ export function draftFromRsmPayload(
       : null,
     factorBounds: Object.fromEntries(model.factorNames.map((name, index) => [name, bounds[index]])),
     categoricalLevels: null,
-    training: options.sheet
-      ? {
-        sheetId: options.sheet.id,
-        sheetName: options.sheet.name,
-        rows: model.n ?? model.designPoints.length,
-        fingerprint: fingerprintColumns(options.sheet.columns.filter((c) => model.factorNames.includes(c.name) || model.factorNames.includes(c.id))),
-        columns: options.sheet.columns
-          .filter((c) => model.factorNames.includes(c.name) || model.factorNames.includes(c.id))
-          .map((c) => ({ id: c.id, name: c.name, type: c.type })),
-      }
-      : null,
+    training: trainingFromSheet(
+      options.sheet,
+      [options.response.id, ...predictors.map((predictor) => predictor.id)].filter(Boolean),
+      model.n ?? model.designPoints.length,
+    ),
     diagnostics: {
       ...(model.n != null ? { n: model.n } : {}),
       ...(model.r2 != null ? { r2: model.r2 } : {}),
@@ -518,6 +512,24 @@ export function createStoredModel(draft: StoredModelDraft, name: string): Stored
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Saving an identical fit is idempotent. This does not prevent the user from
+ * deliberately duplicating a model in the manager or saving a different fit.
+ */
+export function findEquivalentStoredModel(models: StoredModel[], draft: StoredModelDraft): StoredModel | undefined {
+  if (!draft.training?.sheetId || !draft.response.id) return undefined;
+  const signature = (fit: StoredModelDraft) => JSON.stringify([
+    fit.kind, fit.response, fit.predictors, fit.terms, fit.coefficients,
+    fit.covariance, fit.residual, fit.dof, fit.factorBounds, fit.categoricalLevels,
+    fit.training?.columns, fit.training?.rows, fit.diagnostics, fit.design, fit.stationary, fit.source,
+  ]);
+  const target = signature(draft);
+  return models.find((model) => model.training?.sheetId === draft.training?.sheetId
+    && model.training?.fingerprint === draft.training?.fingerprint
+    && model.response.id === draft.response.id
+    && signature(model) === target);
 }
 
 export function defaultModelName(draft: StoredModelDraft): string {
@@ -590,7 +602,7 @@ export interface StalenessReport {
 }
 
 /** Is the data behind this model still exactly the data it was fitted on? */
-export function modelStaleness(model: StoredModel, worksheets: Worksheet[]): StalenessReport {
+export function modelStaleness(model: Pick<StoredModel, 'training'>, worksheets: Worksheet[]): StalenessReport {
   const training = model.training;
   if (!training || !training.columns.length) return { state: 'untracked', detail: { code: 'model.track.untracked' } };
   const sheet = worksheets.find((ws) => ws.id === training.sheetId);
