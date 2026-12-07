@@ -90,7 +90,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
-          ref: 62e875d670e268fe872195c40448a13f77864940
+          ref: ed27c02383e99a5e0ca764c155cc411a919eed18
           path: beta-preview-src
           persist-credentials: false
 
