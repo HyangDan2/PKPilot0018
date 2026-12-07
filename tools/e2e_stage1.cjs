@@ -84,6 +84,17 @@ async function partSelection(browser) {
   check('grid renders the default worksheet', (await page.locator('td[data-cell]').count()) > 30,
     String(await page.locator('td[data-cell]').count()));
 
+  // Verify the factory default before a paste can infer a new column type.
+  await page.click('[data-testid=ws-colhead-C2]', { button: 'right' });
+  await page.waitForSelector('[data-testid=ctx-menu]');
+  await page.hover('[data-testid=ctx-item-col-type]');
+  await page.waitForSelector('[data-testid=ctx-submenu-col-type]');
+  const freshNumeric = await page.getByTestId('ctx-item-type-numeric').getAttribute('aria-checked');
+  const freshText = await page.getByTestId('ctx-item-type-text').getAttribute('aria-checked');
+  check('data type menu marks the untouched numeric default', freshNumeric === 'true' && freshText === 'false',
+    `numeric=${freshNumeric}, text=${freshText}`);
+  await page.keyboard.press('Escape');
+
   // put a predictable block in A1:B4
   await pasteBlock(page, 0, 0, '1\t2\n3\t4\n5\t6\n7\t8');
   check('block paste lands in A1:B4', (await page.locator(cell(3, 1)).innerText()).trim() === '8');
@@ -300,17 +311,17 @@ async function partMenus(browser) {
   const textType = page.locator('[data-testid=ctx-item-type-text]');
   const initialNumeric = await numeric.getAttribute('aria-checked');
   const initialText = await textType.getAttribute('aria-checked');
-  check('data type menu marks the new default numeric column',
-    initialNumeric === 'true' && initialText === 'false', `numeric=${initialNumeric}, text=${initialText}`);
-  await textType.click();
+  check('data type menu marks the inferred text type after mixed clipboard paste',
+    initialNumeric === 'false' && initialText === 'true', `numeric=${initialNumeric}, text=${initialText}`);
+  await numeric.click();
   await page.click('[data-testid=ws-colhead-C2]', { button: 'right' });
   await page.waitForSelector('[data-testid=ctx-menu]');
   await page.hover('[data-testid=ctx-item-col-type]');
   await page.waitForSelector('[data-testid=ctx-submenu-col-type]');
   const changedNumeric = await numeric.getAttribute('aria-checked');
   const changedText = await textType.getAttribute('aria-checked');
-  check('data type menu marks explicit change to text',
-    changedNumeric === 'false' && changedText === 'true', `numeric=${changedNumeric}, text=${changedText}`);
+  check('data type menu marks explicit change to numeric',
+    changedNumeric === 'true' && changedText === 'false', `numeric=${changedNumeric}, text=${changedText}`);
   await page.keyboard.press('Escape');
 
   // row menu: insert above / delete
