@@ -1,0 +1,67 @@
+name: Qualify common Statelia upstream
+
+on:
+  push:
+    branches: [integration/upstream-hotfixes]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck && npm test
+      - run: pip install -r qa/reference/requirements.txt
+      - run: npm run qa:stats
+      - run: npm run build
+      - name: Single-row toolbar and keyboard tooltips
+        run: |
+          set -euo pipefail
+          npm run preview -- --port 4178 > "$RUNNER_TEMP/statelia-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:4178/PKPilot0018/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/e2e_uat_toolbar.cjs
+      - name: Tutorial auto-save and optimizer handoff
+        env:
+          ONLY: tutorial-rsm-001
+        run: npm run qa:tutorials
+      - run: npm run qa:force-exit
+      - name: Graph layout UX and portable export
+        run: npm run build:portable && node tools/e2e_uat_graph_export.cjs
+      - name: Package the verified canonical source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p upstream-release
+          git -c tar.umask=0022 archive --format=tar --prefix=statelia/ HEAD | gzip -n > upstream-release/statelia-source.tar.gz
+          (
+            cd upstream-release
+            sha256sum statelia-source.tar.gz > SHA256SUMS
+            python -c 'import hashlib,json,os,pathlib; p=pathlib.Path("statelia-source.tar.gz"); print(json.dumps({"schemaVersion":1,"repository":os.environ["GITHUB_REPOSITORY"],"commit":os.environ["GITHUB_SHA"],"qualificationRun":os.environ["GITHUB_RUN_ID"],"sourceArchive":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()},indent=2))' > upstream-source.json
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qualified-upstream-${{ github.sha }}
+          path: upstream-release/
+          if-no-files-found: error
+          retention-days: 90

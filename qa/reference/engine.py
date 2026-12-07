@@ -1558,7 +1558,8 @@ def op_power(bag, ds, args, cid):
         if method == "twoT":
             return float(TTestIndPower().power(abs(diff) / sd if alternative == "two-sided" else diff / sd, m, alpha, alternative=sm_alt))
         if method == "anova":
-            f = abs(diff) / (2 * sd)
+            means = [0.0] * (groups // 2) + [abs(diff)] * (groups - groups // 2)
+            f = float(np.std(means, ddof=0)) / sd
             return float(FTestAnovaPower().power(f, m * groups, alpha, k_groups=groups))
         if method == "oneProp":
             p0 = args.get("p1", 0.5)

@@ -391,8 +391,8 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
       id: 'fit-models',
       title: L('Step 3 · Fit the four response surfaces', '3단계 · 반응표면 4개 적합'),
       instruction: L(
-        'Open Analyze Response Surface with the Luminance preset and run it. Then repeat with the other three preset buttons below — same three factors, one response each.',
-        '휘도 프리셋으로 반응표면 분석을 열고 실행하십시오. 그다음 아래의 나머지 세 프리셋 버튼으로 같은 요인, 반응만 바꿔 반복하십시오.',
+        'Use the next analysis button to fit each response once. The three coded factors stay the same.',
+        '하단 버튼으로 아직 적합하지 않은 반응을 하나씩 분석하세요. 요인 3개는 그대로 채워져 있어요.',
       ),
       expected: L('Four RSM output cards, each with an ANOVA table, R² and a contour.', '각각 분산분석표·R²·등고선이 있는 RSM 결과 카드 4개입니다.'),
       hint: L('Every fit uses the same three coded factors; only the response changes.', '모든 적합이 같은 코드화 요인 세 개를 쓰고 반응만 바뀝니다.'),
@@ -407,6 +407,8 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
       validation: {
         kind: 'analysis-output',
         analysisId: 'rsmanalyze',
+        responses: ['Luminance (cd/m2)', 'Power Consumption (W)', 'Uniformity (%)', 'Temperature (C)'],
+        sampleId: 'display-optical-doe',
         minCount: 4,
         requireModel: true,
         // Four fits on the same coded factors; any other columns are a different analysis (WO-TQA-04).
@@ -415,13 +417,13 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
     },
     {
       id: 'store-models',
-      title: L('Step 4 · Store the models', '4단계 · 모형 저장'),
+      title: L('Step 4 · Check automatically saved models', '4단계 · 자동 저장 모형 확인'),
       instruction: L(
-        'Press “Save model” on each of the four RSM cards, then open the Model Manager. Each stored model must be an RSM with squared terms and R² above 0.9.',
-        'RSM 카드 네 개에서 각각 “Save model”을 누른 뒤 모형 관리자를 여십시오. 저장 모형은 제곱항이 있는 RSM이고 R²가 0.9를 넘어야 합니다.',
+        'Each qualifying RSM fit is saved automatically. The lesson checks all four responses before continuing. The Model Manager is not needed.',
+        '조건에 맞는 RSM을 적합하면 모형이 자동 저장됩니다. 튜토리얼이 네 반응을 확인하면 다음 단계로 이어집니다. 모형 관리자를 열 필요는 없습니다.',
       ),
       expected: L('Four stored RSM models named after their responses, all fresh.', '반응 이름을 가진 저장 RSM 모형 4개, 모두 최신 상태입니다.'),
-      action: { action: 'open-model-manager' },
+      action: { action: 'validate-result' },
       helpId: 'model-store',
       completion: 'validated',
       validation: {
@@ -429,6 +431,7 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
         responses: ['Luminance (cd/m2)', 'Power Consumption (W)', 'Uniformity (%)', 'Temperature (C)'],
         minCount: 4,
         minR2: 0.9,
+        modelKind: 'rsm',
         quadratic: true,
       },
     },
@@ -541,8 +544,8 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
       id: 'layout',
       title: L('Step 10 · Figure layout and export', '10단계 · 그림 배치와 내보내기'),
       instruction: L(
-        'Open the layout editor, place at least two charts (for example the overlaid contour and the 3D surface), add a figure label, save the layout and export a PNG.',
-        '배치 편집기를 열고 차트를 두 개 이상 배치하십시오(예: 중첩 등고선과 3D 표면). 그림 번호를 추가하고 배치를 저장한 뒤 PNG로 내보내십시오.',
+        'Choose and add two charts (for example the overlaid contour and the 3D surface). Click “Add figure number” once, then “Save layout” and export as PNG.',
+        '결과 차트를 두 개 골라 각각 추가하세요(예: 중첩 등고선, 3D 표면). 상단의 ‘그림 번호 추가’를 한 번 누르면 (a)가 들어갑니다. ‘배치 저장’을 누른 뒤 PNG로 내보내세요.',
       ),
       expected: L('A saved layout with two chart panels and one figure label, and an exported PNG.', '차트 패널 2개와 그림 번호 1개가 있는 저장 배치, 그리고 내보낸 PNG입니다.'),
       action: { action: 'open-layout', layout: { minChartPanels: 2 } },

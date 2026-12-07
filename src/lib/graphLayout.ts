@@ -14,6 +14,7 @@
 
 import type { ChartSpec } from '../types';
 import type { ChartConfig } from './chartConfig';
+import { resolveChartStyle } from './chartStyles';
 import { PRODUCT } from '../config/product';
 
 export type PagePresetId =
@@ -533,22 +534,28 @@ export function reorderPanels(doc: LayoutDoc, ids: string[], move: LayerMove): L
 
 /** Apply one chart style to every chart panel ("전체 스타일 통일"). */
 export function unifyChartStyle(doc: LayoutDoc, style: { preset: string; fontSize?: number }): LayoutDoc {
+  const theme = resolveChartStyle(style.preset);
   return {
     ...doc,
     panels: doc.panels.map((panel) => {
       if (panel.kind !== 'chart') return panel;
+      const source = panel.config ?? panel.chart.config ?? {};
+      // A figure-level preset replaces per-chart theme overrides, not analytical
+      // settings (axes/ranges, contour palettes, labels or surface camera).
       const config: ChartConfig = {
-        ...(panel.config ?? {}),
+        ...source,
         appearance: {
-          ...(panel.config?.appearance ?? {}),
+          ...source.appearance,
           preset: style.preset as NonNullable<ChartConfig['appearance']>['preset'],
-          ...(style.fontSize != null ? { fontSize: style.fontSize } : {}),
+          chartBg: theme.chartBg, plotBg: theme.plotBg, axisColor: theme.axisColor,
+          tickColor: theme.tickColor, labelColor: theme.labelColor, gridColor: theme.gridColor,
+          fontFamily: theme.fontFamily, fontSize: style.fontSize ?? theme.fontSize, borderWidth: theme.axisWidth,
         },
       };
       return {
         ...panel,
         config,
-        chart: { ...panel.chart, config: { ...(panel.chart.config ?? {}), appearance: config.appearance } },
+        chart: { ...panel.chart, config },
       };
     }),
   };

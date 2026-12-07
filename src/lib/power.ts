@@ -85,7 +85,12 @@ function powerOfAnova(n: number, delta: number, sd: number, k: number, alpha: nu
   if (!(n >= 2) || !(sd > 0) || !(k >= 2) || !isFinite(delta)) return NaN;
   const df1 = k - 1;
   const df2 = k * (n - 1);
-  const ncp = (n * k * delta * delta) / (4 * sd * sd);
+  // A range δ alone does not fix the group means. The maximum possible
+  // dispersion puts floor(k/2) means at one endpoint and the rest at the
+  // other. The k/4 shortcut is only exact when k is even.
+  const lower = Math.floor(k / 2);
+  const upper = k - lower;
+  const ncp = n * (lower * upper / k) * (delta / sd) ** 2;
   const crit = fInv(1 - alpha, df1, df2);
   return Math.min(1, Math.max(0, 1 - ncfCdf(crit, df1, df2, ncp)));
 }

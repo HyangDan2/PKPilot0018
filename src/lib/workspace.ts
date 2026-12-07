@@ -131,6 +131,13 @@ export function resolveWorkspace(layout: WorkspaceLayout, viewportW: number): Ef
   return layout;
 }
 
+/** One availability rule shared by toolbar, menus and the click handler. */
+export function layoutUnavailableKey(layout: WorkspaceLayout, viewportW: number): string | null {
+  const rendered = resolveWorkspace(layout, viewportW);
+  if (rendered === layout) return null;
+  return rendered === 'mobile' ? 'ws.unavailable.mobile' : 'ws.unavailable.tri';
+}
+
 /** Switch arrangement. Moving into focus opens the drawer, because that is
  *  where the worksheet just went; every width is remembered across switches. */
 export function setWorkspaceLayout(state: WorkspaceState, layout: WorkspaceLayout, viewportW: number): WorkspaceState {

@@ -128,21 +128,27 @@ async function closeIfOpen(page, testid, closer) {
 
 async function composeFigure(page, { exportPng = true } = {}) {
   if (!(await page.locator('[data-testid=graph-layout]').count())) return false;
-  const charts = page.locator('[data-testid^=gl-chart-]');
-  if ((await charts.count()) === 0) return false;
-  await charts.nth(0).click();
-  await wait(page, 200);
-  if ((await charts.count()) > 1) { await charts.nth(1).click(); await wait(page, 200); }
+  const charts = page.getByTestId('gl-library-select');
+  const count = await charts.locator('option:not([value=""])').count();
+  if (!count) return false;
+  for (let i = 0; i < Math.min(count, 2); i++) {
+    await charts.selectOption(String(i));
+    await page.getByTestId('gl-place-chart').click();
+    await wait(page, 200);
+  }
   if (await page.locator('[data-testid=gl-add-figure-label]').count()) {
     await page.click('[data-testid=gl-add-figure-label]');
-    await wait(page, 150);
+    const text = await page.locator('[data-kind=figure-label] .gl-figure').last().innerText();
+    if (!/^\([a-z]+\)$/.test(text)) throw new Error('One click must place an automatically numbered figure label');
   }
   await page.click('[data-testid=gl-save]');
   await wait(page, 300);
   if (exportPng) {
-    const download = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-    await page.click('[data-testid=gl-export-png-300]');
+    await page.getByTestId('gl-export-open').click();
+    const download = page.waitForEvent('download', { timeout: 15000 });
+    await page.getByTestId('ge-download').click();
     await download;
+    await page.getByTestId('ge-close').click();
     await wait(page, 900);
   }
   await page.click('[data-testid=gl-close]');
@@ -157,7 +163,7 @@ async function clickIfPresent(page, selector) {
   return true;
 }
 
-async function handleAction(page, action) {
+async function handleAction(page, action, flagship = false) {
   const selector = `[data-testid=tut-action-${action}]`;
   switch (action) {
     case 'load-sample':
@@ -192,7 +198,7 @@ async function handleAction(page, action) {
       await wait(page, 250);
       return;
     case 'open-model-manager':
-      await saveModelCards(page);
+      if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return; // the step advanced as the models were stored
       await page.waitForSelector('[data-testid=model-manager]', { timeout: 8000 });
       await wait(page, 200);
@@ -200,14 +206,18 @@ async function handleAction(page, action) {
       await wait(page, 250);
       return;
     case 'open-chart':
-      await saveModelCards(page);
+      if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return;
       await wait(page, 700);
       return;
     case 'open-optimizer':
-      await saveModelCards(page);
+      if (!flagship) await saveModelCards(page);
       if (!(await clickIfPresent(page, selector))) return;
       await page.waitForSelector('[data-testid=optimizer]', { timeout: 8000 });
+      if (flagship) {
+        if (await page.getByTestId('model-manager').count()) throw new Error('Optimizer went through Model Manager');
+        record('flagship launches the optimizer directly from the tutorial', true);
+      }
       await page.click('[data-testid=opt-run]');
       await page.waitForFunction(() => {
         const run = document.querySelector('[data-testid=opt-run]');
@@ -280,7 +290,40 @@ async function runTutorial(page, tutorialId) {
       step = next;
       continue;
     }
-    const button = page.locator('[data-testid=tutorial-step] [data-testid^=tut-action-]').first();
+    if (tutorialId === 'tutorial-rsm-001' && step === 'fit-models'
+      && await page.getByTestId('tut-fit-checklist').getAttribute('data-ready') === '2'
+      && !attempts.has('fit-previous-regression')) {
+      attempts.set('fit-previous-regression', 1);
+      const before = await page.getByTestId('out-card').count();
+      const next = page.locator('[data-testid=tutorial-dock] [data-testid=tut-action-open-analysis]');
+      if (await next.count() !== 1 || await next.getAttribute('data-preset-id') !== 'preset-rsm-uniformity') throw new Error('Expected one analysis action for the next unfitted response');
+      // Even after scrolling through the lesson text the primary action stays reachable.
+      await page.locator('.tut-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const actionBox = await next.boundingBox();
+      if (!actionBox || actionBox.y < 0 || actionBox.y + actionBox.height > 900) throw new Error('Next fit action missing');
+      await page.getByTestId('tut-prev').click();
+      await wait(page, 450);
+      if (await currentStepId(page) !== 'explore') throw new Error('Could not stay on the completed previous step');
+      if (await page.getByTestId('out-card').count() !== before) throw new Error('Previous step discarded results');
+      await page.getByTestId('tut-next').click();
+      if (await currentStepId(page) !== 'fit-models' || await page.getByTestId('tut-fit-checklist').getAttribute('data-ready') !== '2') throw new Error('Next step did not restore fit progress');
+      record('flagship step 3 keeps both fits when reviewing completed step 2 and going forward', true);
+    }
+    if (tutorialId === 'tutorial-rsm-001' && (step === 'store-models' || step === 'contour')
+      && !attempts.has('automatic-model-check')) {
+      attempts.set('automatic-model-check', 1);
+      if (step === 'contour') await page.getByTestId('tut-prev').click();
+      const list = page.getByTestId('tut-model-readiness');
+      if (await list.getAttribute('data-ready') !== '4') throw new Error('Four models were not automatically available');
+      if (await page.getByTestId('tut-action-open-model-manager').count()
+        || await page.getByTestId('model-manager').count()
+        || await list.getByTestId('tut-recover-model').count()) throw new Error('Model Manager or manual saves were required');
+      record('flagship automatically saves all four eligible RSM fits without the Model Manager', true);
+      if (await currentStepId(page) === 'store-models') await page.getByTestId('tut-next').click();
+      step = await currentStepId(page);
+      continue;
+    }
+    const button = page.locator('[data-testid=tutorial-dock] [data-testid^=tut-action-]').first();
     if (!(await button.count())) break;
     const testid = await button.getAttribute('data-testid');
     const action = testid.replace('tut-action-', '');
@@ -292,7 +335,7 @@ async function runTutorial(page, tutorialId) {
       const message = (await page.locator('[data-testid=tut-message]').allInnerTexts()).join(' | ');
       throw new Error(`step ${step} did not advance after ${action}: ${await stepStatus(page)} :: toast=${toast} :: message=${message}`);
     }
-    await handleAction(page, action);
+    await handleAction(page, action, tutorialId === 'tutorial-rsm-001');
     if (process.env.SHOT_MATCH && new RegExp(process.env.SHOT_MATCH).test(action)) {
       await wait(page, 500);
       await shot(page, `step-${tutorialId}-${action}`);

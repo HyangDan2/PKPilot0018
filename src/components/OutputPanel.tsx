@@ -490,7 +490,6 @@ export function OutputPanel({
   const chartMenuItems = (target: ChartTarget): ContextMenuItem[] => {
     const output = findOutput(target.outputId);
     const chart = chartAt(output, target);
-    const caption = captionAt(output, target);
     if (!chart) return [];
     return [
       { id: 'ch-scale', label: t(lang, 'cm.scale'), onSelect: () => openDrawer(target, 'scale') },
@@ -531,7 +530,6 @@ export function OutputPanel({
           onToast(t(lang, 'toast.styleAppliedAll', { n: count }));
         },
       },
-      { id: 'ch-copy-png', label: t(lang, 'cm.copyPng'), onSelect: () => void copyChartPng(chart, fullChartConfig(chart), caption) },
       { id: 'ch-sep-3', label: '', separator: true },
       { id: 'ch-reset', label: t(lang, 'cm.reset'), danger: true, onSelect: () => resetStyleOf(target) },
     ];
@@ -739,7 +737,6 @@ export function OutputPanel({
                   onEdit={(target, request) => openDrawer(target, request.tab, request.axis)}
                   onMenu={openChartMenu}
                   onView={(target, mode) => setViewer({ target, mode })}
-                  onCopyPng={(target, chart) => void copyChartPng(chart, fullChartConfig(chart), captionAt(output, target))}
                   onExport={(target) => openDrawer(target, 'export')}
                   onChartChange={commitChart}
                   selection={selection}
@@ -779,11 +776,11 @@ export function OutputPanel({
           onApply={applyConfig}
           onClose={closeDrawer}
           onReset={resetConfig}
-          onExport={(config, format) => void downloadChart(materializeChart(targetChart, config), config, format, captionAt(findOutput(drawer.target.outputId), drawer.target))}
-          onCopyPng={(config) => void copyChartPng(materializeChart(targetChart, config), config, captionAt(findOutput(drawer.target.outputId), drawer.target))}
+          onExport={(config, format) => downloadChart(materializeChart(targetChart, config), config, format, captionAt(findOutput(drawer.target.outputId), drawer.target))}
+          onCopyPng={(config) => copyChartPng(materializeChart(targetChart, config), config, captionAt(findOutput(drawer.target.outputId), drawer.target))}
           onBatchExport={(config, format) => {
             const output = findOutput(drawer.target.outputId);
-            if (output) void batchExport(output, config, format);
+            if (output) return batchExport(output, config, format);
           }}
           onGeneratePairs={generatePairs}
           styleClipboard={styleClip}
@@ -801,7 +798,7 @@ export function OutputPanel({
           mode={viewer.mode}
           onClose={() => setViewer(null)}
           onEdit={() => { setViewer(null); openDrawer(viewer.target, 'general'); }}
-          onCopyPng={() => void copyChartPng(viewerChart, fullChartConfig(viewerChart), captionAt(viewerOutput, viewer.target))}
+          onExport={() => { setViewer(null); openDrawer(viewer.target, 'export'); }}
           onChartChange={(next) => commitChart(viewer.target, next)}
         />
       )}
@@ -810,7 +807,7 @@ export function OutputPanel({
 }
 
 function BlockView({
-  block, lang, outputId, blockIndex, previewFor, chartForFrame, onEdit, onMenu, onView, onCopyPng, onExport, onChartChange,
+  block, lang, outputId, blockIndex, previewFor, chartForFrame, onEdit, onMenu, onView, onExport, onChartChange,
   selection, onSelectRows, onExportSelection,
 }: {
   block: Block;
@@ -822,7 +819,6 @@ function BlockView({
   onEdit: (target: ChartTarget, request: ChartEditRequest) => void;
   onMenu: (event: React.MouseEvent, target: ChartTarget) => void;
   onView: (target: ChartTarget, mode: 'zoom' | 'full') => void;
-  onCopyPng: (target: ChartTarget, chart: ChartSpec) => void;
   onExport: (target: ChartTarget, chart: ChartSpec) => void;
   onChartChange: (target: ChartTarget, chart: ChartSpec) => void;
   selection?: { rows: number[]; source?: ChartSource } | null;
@@ -852,7 +848,6 @@ function BlockView({
           onEdit={(request) => onEdit(target, request)}
           onMenu={(event) => onMenu(event, target)}
           onView={(mode) => onView(target, mode)}
-          onCopyPng={() => onCopyPng(target, chart)}
           onExport={() => onExport(target, chart)}
           highlightRows={selection && selectionCompatible(selection.source, chart.source) ? selection.rows : undefined}
           onSelectRows={onSelectRows}
@@ -878,7 +873,6 @@ function BlockView({
                 onEdit={(request) => onEdit(target, request)}
                 onMenu={(event) => onMenu(event, target)}
                 onView={(mode) => onView(target, mode)}
-                onCopyPng={() => onCopyPng(target, chart)}
                 onExport={() => onExport(target, chart)}
                 highlightRows={selection && selectionCompatible(selection.source, chart.source) ? selection.rows : undefined}
                 onSelectRows={onSelectRows}

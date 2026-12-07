@@ -5,7 +5,7 @@ import { PRODUCT, PRODUCT_SHORT_NAME } from '../config/product';
 import { IconCheck, IconDots, IconDownload, IconExternal, IconLayout, IconMoon, IconPlus, IconSun } from './Icons';
 import type { LayoutPresetId } from '../lib/layout';
 import { LAYOUT_PRESETS } from '../lib/layout';
-import { WORKSPACE_LAYOUTS, type WorkspaceLayout } from '../lib/workspace';
+import { WORKSPACE_LAYOUTS, layoutUnavailableKey, type EffectiveLayout, type WorkspaceLayout } from '../lib/workspace';
 
 /** The owner's wordmark: the official dual-skew `.mark` (CSS), never an SVG logo.
  *  The top bar keeps the mark alone — the name and the badge live in the
@@ -49,14 +49,15 @@ interface ActionsProps {
   onNewSheet: () => void;
   onResetLayout: () => void;
   onLayout: (id: LayoutPresetId) => void;
-  workspaceLayout: WorkspaceLayout;
+  workspaceLayout: EffectiveLayout;
+  viewportWidth: number;
   onWorkspaceLayout: (id: WorkspaceLayout) => void;
 }
 
 /** Language, theme and the kebab portal menu — the right end of the single top bar. */
 export function HeaderActions({
   settings, onToggleTheme, onLang, onHelp, onSaveProject, onOpenProject, onNewSheet, onResetLayout, onLayout,
-  workspaceLayout, onWorkspaceLayout,
+  workspaceLayout, viewportWidth, onWorkspaceLayout,
 }: ActionsProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -142,12 +143,14 @@ export function HeaderActions({
             </button>
             <span className="menu-sep" />
             <p className="mono-note" style={{ padding: '4px 8px 2px' }}>{t(lang, 'view.workspace')}</p>
-            {WORKSPACE_LAYOUTS.map((layout) => (
-              <button key={layout.id} type="button" role="menuitem" className="menu-item" onClick={run(() => onWorkspaceLayout(layout.id))} data-testid={`kebab-ws-${layout.id}`}>
+            {WORKSPACE_LAYOUTS.map((layout) => {
+              const blocked = layoutUnavailableKey(layout.id, viewportWidth);
+              return <button key={layout.id} type="button" role="menuitem" className="menu-item" disabled={Boolean(blocked)}
+                title={blocked ? t(lang, blocked) : undefined} onClick={run(() => onWorkspaceLayout(layout.id))} data-testid={`kebab-ws-${layout.id}`}>
                 <span className="mi-label">{t(lang, layout.labelKey)}</span>
                 <span className="mi-kbd">{workspaceLayout === layout.id ? <IconCheck size={12} /> : <IconLayout size={12} />}</span>
-              </button>
-            ))}
+              </button>;
+            })}
             <span className="menu-sep" />
             <p className="mono-note" style={{ padding: '4px 8px 2px' }}>{t(lang, 'view.layout')}</p>
             {LAYOUT_PRESETS.map((preset) => (

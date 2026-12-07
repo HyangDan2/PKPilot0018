@@ -106,6 +106,9 @@ export type ValidationRule =
     analysisId: string;
     minCount?: number;
     requireModel?: boolean;
+    /** Distinct fitted responses, optionally scoped to the loaded sample. */
+    responses?: string[];
+    sampleId?: string;
     withChart?: ChartKind;
     /** Column names the run must have consumed (input verification). */
     columns?: string[];

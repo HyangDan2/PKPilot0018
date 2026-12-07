@@ -61,7 +61,7 @@
 | 20 | `power1t` 1표본 t 검정력 | `runPowerAnalysis('oneT')` → `power.solvePower` | 해석 대상(n/검정력/효과), δ, σ, α, 대립가설 | n, 검정력, 효과(부호 유지) | 비중심 t 정확 검정력, ncp=δ√n/σ, df=n−1 | statsmodels `TTestPower`(비중심 t) | PASS 6 (QA-G-01~03, 16, 18, 20) |
 | 21 | `power2t` 2표본 t | `('twoT')` | 위와 동일, n=그룹당 | 동일 | ncp=δ√(n/2)/σ, df=2(n−1) | statsmodels `TTestIndPower` | PASS 4 (QA-G-04~06) — **엔진 결함 F-01 발견·수정 지점** |
 | 22 | `powerpaired` 대응 t | `('paired')` | 위와 동일, σ=차이의 sd | 동일 | 1표본 t와 같은 ncp | statsmodels `TTestPower` | PASS 2 (QA-G-07, 18) |
-| 23 | `poweranova` 일원 ANOVA | `('anova')` | δ, σ, 수준 수 k, n/검정력 | 동일 | ncp=nkδ²/(4σ²), df1=k−1, df2=k(n−1) | statsmodels `FTestAnovaPower` | PASS 2 (QA-G-08·09) |
+| 23 | `poweranova` 일원 ANOVA | `('anova')` | δ, σ, 수준 수 k, n/검정력 | 동일 | ncp=n⌊k/2⌋⌈k/2⌉δ²/(kσ²), df1=k−1, df2=k(n−1) | statsmodels `FTestAnovaPower` | PASS 2 (QA-G-08·09) |
 | 24 | `powerprop1` 1비율 | `('oneProp')` | p₀, p_a, n/검정력, 대립가설 | 동일 | 정규근사: SE₀=√(p₀(1−p₀)/n), SE₁=√(p_a(1−p_a)/n), 양측은 두 꼬리 합 | 공개 정규근사식(Chow et al.) — Minitab 정확법과 다른 정의 | PASS 5 (QA-G-10~12, 17, 19) |
 | 25 | `powerprop2` 2비율 | `('twoProp')` | p₁, p₂, n(그룹당) | 동일 | 풀링 SE₀=√(2p̄(1−p̄)/n), 비풀링 SE₁ | 동일 | PASS 4 (QA-G-13~15, 21) |
 

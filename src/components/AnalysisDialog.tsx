@@ -65,6 +65,8 @@ export function AnalysisDialog({ def, lang, sheet, initial, onClose, onRun, onVa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values]);
 
+  const isPower = def.dialogKind === 'power';
+  const usesColumns = def.slots.some((slot) => slot.kind === 'col' || slot.kind === 'vars');
   const activeSlot = def.slots.find((s) => s.key === active);
 
   const addColumn = (slotKey: string, ref: string) => {
@@ -252,7 +254,14 @@ export function AnalysisDialog({ def, lang, sheet, initial, onClose, onRun, onVa
     );
   };
 
-  const visible = def.slots.filter((slot) => (slot.group ?? 'main') === tab);
+  const visible = def.slots.filter((slot) => {
+    if (!isPower) return (slot.group ?? 'main') === tab;
+    const solveFor = values.solveFor;
+    if (slot.key === 'n') return solveFor === 'power' || solveFor === 'difference';
+    if (slot.key === 'power') return solveFor !== 'power';
+    if (slot.key === 'difference' || slot.key === 'p2') return solveFor !== 'difference';
+    return true;
+  });
 
   return (
     <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -260,14 +269,15 @@ export function AnalysisDialog({ def, lang, sheet, initial, onClose, onRun, onVa
         <div className="modal-head">
           <div>
             <h3>{t(lang, def.titleKey)}</h3>
-            <div className="modal-sub">{sheet.name.toUpperCase()} · {sheet.columns.length} COLUMNS</div>
+            {usesColumns && <div className="modal-sub">{sheet.name.toUpperCase()} · {sheet.columns.length} COLUMNS</div>}
+            {isPower && <div className="modal-sub">{t(lang, 'power.noWorksheet')}</div>}
           </div>
           <span className="spacer" />
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t(lang, 'dlg.cancel')}><IconX size={16} /></button>
         </div>
 
         <div className="modal-body">
-          {groups.length > 1 && (
+          {!isPower && groups.length > 1 && (
             <div className="dlg-tabs" role="tablist">
               {groups.map((group) => (
                 <button
@@ -284,8 +294,8 @@ export function AnalysisDialog({ def, lang, sheet, initial, onClose, onRun, onVa
             </div>
           )}
 
-          <div className="dlg-grid">
-            <div className="dlg-col">
+          <div className={`dlg-grid${usesColumns ? '' : ' dlg-grid-single'}`}>
+            {usesColumns && <div className="dlg-col">
               <div className="dlg-box">
                 <header>
                   <span className="mono-note">{t(lang, 'dlg.variables')}</span>
@@ -341,7 +351,7 @@ export function AnalysisDialog({ def, lang, sheet, initial, onClose, onRun, onVa
                 </button>
                 <span className="hint" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>{t(lang, 'dlg.hint')}</span>
               </div>
-            </div>
+            </div>}
 
             <div className="dlg-col">
               <div className="dlg-box" style={{ padding: 10 }}>

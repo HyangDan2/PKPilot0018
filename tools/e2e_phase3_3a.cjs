@@ -167,6 +167,7 @@ function startStaticServer() {
     check('the manager opens from the Stat menu', (await page.locator('[data-testid=model-manager]').count()) === 1);
     const items = await page.locator('[data-testid=mm-item]').count();
     check('the saved model is listed', items === 1, String(items));
+    await page.getByTestId('mm-details-toggle').first().click();
     const name = await page.locator('[data-testid=mm-selected-name]').textContent();
     check('the model is named after the analysis', Boolean(name && name.includes('Yield')), name || '');
     const coefRows = await page.locator('[data-testid=mm-coef-row]').count();
@@ -195,12 +196,14 @@ function startStaticServer() {
     check('a coded point predicts without error', centreNonEstimable === '0' && /\d+\.\d+/.test(centre), centre.replace(/\s+/g, ' ').slice(0, 60));
 
     /* ── 5. rename, duplicate, compare ────────────────────────────────── */
+    await page.getByTestId('mm-actions').first().click();
     await page.click('[data-testid=mm-rename]');
     await page.fill('[data-testid=mm-name-input]', 'Reactor yield v1');
     await page.click('[data-testid=mm-rename-ok]');
     await page.waitForTimeout(200);
     check('rename takes effect', (await page.locator('[data-testid=mm-selected-name]').innerText()).includes('Reactor yield v1'));
 
+    await page.getByTestId('mm-actions').first().click();
     await page.click('[data-testid=mm-duplicate]');
     await page.waitForTimeout(250);
     check('duplicate adds a second model', (await page.locator('[data-testid=mm-item]').count()) === 2);
@@ -208,13 +211,12 @@ function startStaticServer() {
     await boxes.nth(0).check();
     await boxes.nth(1).check();
     await page.waitForTimeout(250);
+    await page.locator('.mm-compare > summary').click();
     check('selecting two models shows the comparison table', (await page.locator('[data-testid=mm-compare-table]').count()) === 1);
     await page.screenshot({ path: path.join(OUT, 'phase3-3a-compare.png') });
 
     /* ── 6. contour from the stored model ─────────────────────────────── */
     const beforeContours = await page.locator('[data-testid=chart-frame]').count();
-    await page.locator('[data-testid=mm-item]').first().click();
-    await page.waitForTimeout(150);
     await page.click('[data-testid=mm-contour]');
     await page.waitForTimeout(900);
     const afterContours = await page.locator('[data-testid=chart-frame]').count();
@@ -226,7 +228,8 @@ function startStaticServer() {
     await openModelManager(page);
     const before = await page.locator('[data-testid=mm-item]').count();
     page.once('dialog', (dialog) => dialog.accept());
-    await page.locator('[data-testid=mm-item]').last().click();
+    await page.getByTestId('mm-actions').last().click();
+    check('model deletion is reachable without expanding details', (await page.getByTestId('mm-detail').count()) === 0);
     await page.click('[data-testid=mm-delete]');
     await page.waitForTimeout(300);
     check('delete removes one model', (await page.locator('[data-testid=mm-item]').count()) === before - 1, `${before} -> ${await page.locator('[data-testid=mm-item]').count()}`);
@@ -248,6 +251,7 @@ function startStaticServer() {
     const badge = await page.locator('[data-testid=mm-item]').first().getAttribute('data-stale');
     check('changing the data marks the model stale', badge === 'warn', String(badge));
     await page.screenshot({ path: path.join(OUT, 'phase3-3a-stale.png') });
+    await page.getByTestId('mm-actions').first().click();
     await page.click('[data-testid=mm-refit]');
     await page.waitForTimeout(500);
     const refitBadge = await page.locator('[data-testid=mm-item]').first().getAttribute('data-stale');
@@ -260,14 +264,14 @@ function startStaticServer() {
     await frame.hover();
     await frame.locator('[data-testid=chart-edit]').click();
     await page.waitForSelector('[data-testid=chart-drawer]');
-    await page.click('[data-testid=cd-tab-export]');
+    await page.click('[data-testid=cd-export-open]');
     await page.waitForTimeout(200);
-    await page.click('[data-testid=cd-format-png]');
-    await page.click('[data-testid=cd-dpi-300]');
+    await page.selectOption('[data-testid=ge-format]', 'png');
+    await page.selectOption('[data-testid=ge-dpi]', '300');
     await page.waitForTimeout(200);
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 20000 }),
-      page.click('[data-testid=cd-export-download]'),
+      page.click('[data-testid=ge-download]'),
     ]);
     const pngPath = path.join(OUT, 'export-300dpi.png');
     await download.saveAs(pngPath);
@@ -275,6 +279,7 @@ function startStaticServer() {
     const dpi = pngDpi(bytes);
     check('the exported PNG is a real PNG', bytes.slice(1, 4).toString() === 'PNG', `${bytes.length} bytes`);
     check('the PNG states 300 DPI in a pHYs chunk', dpi !== null && Math.abs(dpi - 300) < 0.05, String(dpi));
+    await page.click('[data-testid=ge-close]');
     await page.click('[data-testid=cd-cancel]');
     await page.waitForTimeout(200);
 

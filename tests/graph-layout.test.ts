@@ -181,12 +181,19 @@ describe('arrange (WO-07)', () => {
 
   it('applies one chart style to every chart panel', () => {
     const { doc, ids } = docWithCharts();
-    const unified = unifyChartStyle(doc, { preset: 'dark', fontSize: 9 });
+    const customized = {
+      ...doc, panels: doc.panels.map((panel) => panel.kind === 'chart'
+        ? { ...panel, config: { appearance: { chartBg: '#ff0000', title: 'Keep title' }, xAxis: { min: 2, max: 12 } } } : panel),
+    };
+    const unified = unifyChartStyle(customized, { preset: 'dark', fontSize: 9 });
     unified.panels.forEach((panel) => {
       if (panel.kind !== 'chart') return;
       expect(panel.config?.appearance?.preset).toBe('dark');
       expect(panel.chart.config?.appearance?.preset).toBe('dark');
       expect(panel.config?.appearance?.fontSize).toBe(9);
+      expect(panel.config?.appearance?.chartBg).toBe('#0f172a');
+      expect(panel.config?.appearance?.title).toBe('Keep title');
+      expect(panel.config?.xAxis).toEqual({ min: 2, max: 12 });
     });
     expect(ids).toHaveLength(3);
   });

@@ -171,7 +171,7 @@ async function openSurfaceCard(page) {
   await fitRegression(page, 'C4');
   await saveLastModel(page);
   await openModelManager(page);
-  await page.locator('[data-testid=mm-item]').first().click();
+  await page.locator('[data-testid=mm-item]').first().getByTestId('mm-details-toggle').click();
   await page.click('[data-testid=mm-surface]');
   await page.waitForSelector('[data-testid=surface3d]', { timeout: 20000 });
   await page.waitForTimeout(1200);
@@ -202,7 +202,7 @@ async function openModelManager(page) {
 
     /* ── A. the 3D surface is drawn as a mesh again ─────────────────── */
     await openModelManager(page);
-    await page.locator('[data-testid=mm-item]').first().click();
+    await page.locator('[data-testid=mm-item]').first().getByTestId('mm-details-toggle').click();
     await page.click('[data-testid=mm-surface]');
     await page.waitForSelector('[data-testid=surface3d]scan', { timeout: 20000 }).catch(() => {});
     await page.waitForSelector('[data-testid=surface3d]', { timeout: 20000 });
@@ -372,7 +372,7 @@ async function openModelManager(page) {
     await page.waitForTimeout(150);
     await page.getByRole('menuitem', { name: /Stored Model Manager/ }).click();
     await page.waitForSelector('[data-testid=model-manager]');
-    await page.locator('[data-testid=mm-item]').first().click();
+    await page.locator('[data-testid=mm-item]').first().getByTestId('mm-details-toggle').click();
     await page.locator('[data-testid=mm-contour]').click();
     await page.waitForTimeout(900);
     const contourCard = page.locator('[data-testid=out-card]').last();

@@ -41,7 +41,6 @@ interface Props {
   onEdit: (request: ChartEditRequest) => void;
   onMenu: (event: React.MouseEvent) => void;
   onView: (mode: 'zoom' | 'full') => void;
-  onCopyPng: () => void;
   onExport: () => void;
   testId?: string;
   /** Persist a change the chart makes itself (the 3D camera). */
@@ -266,7 +265,7 @@ export function ChartCanvas({ chart, config, maxWidth = CHART_MAX_WIDTH, onChart
 }
 
 export function ChartFrame({
-  lang, chart, caption, config, onEdit, onMenu, onView, onCopyPng, onExport, testId, onChartChange,
+  lang, chart, caption, config, onEdit, onMenu, onView, onExport, testId, onChartChange,
   highlightRows, onSelectRows, onExportSelection,
 }: Props) {
   const holderRef = useRef<HTMLDivElement | null>(null);
@@ -583,9 +582,6 @@ export function ChartFrame({
           <button type="button" onClick={() => onView('full')} title={t(lang, 'ct.fullscreen')} aria-label={t(lang, 'ct.fullscreen')} data-testid="chart-full">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
           </button>
-          <button type="button" onClick={onCopyPng} title={t(lang, 'ct.copyPng')} aria-label={t(lang, 'ct.copyPng')} data-testid="chart-copy">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-          </button>
           <button type="button" onClick={onExport} title={t(lang, 'ct.export')} aria-label={t(lang, 'ct.export')} data-testid="chart-export">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v10M8 11l4 4 4-4M5 19h14" /></svg>
           </button>
@@ -614,7 +610,7 @@ export function ChartFrame({
 }
 
 /** Large single-chart view used by Zoom and Fullscreen. */
-export function ChartViewer({ lang, chart, config, caption, mode, onClose, onEdit, onCopyPng, onChartChange }: {
+export function ChartViewer({ lang, chart, config, caption, mode, onClose, onEdit, onExport, onChartChange }: {
   lang: Lang;
   chart: ChartSpec;
   config?: ChartConfig;
@@ -622,7 +618,7 @@ export function ChartViewer({ lang, chart, config, caption, mode, onClose, onEdi
   mode: 'zoom' | 'full';
   onClose: () => void;
   onEdit: () => void;
-  onCopyPng: () => void;
+  onExport: () => void;
   onChartChange?: (chart: ChartSpec) => void;
 }) {
   useEffect(() => {
@@ -639,7 +635,7 @@ export function ChartViewer({ lang, chart, config, caption, mode, onClose, onEdi
           <b>{caption || chart.title || chart.kind.toUpperCase()}</b>
           <span className="spacer" />
           <button type="button" className="icon-btn" onClick={onEdit} title={t(lang, 'ct.edit')} aria-label={t(lang, 'ct.edit')}>⚙</button>
-          <button type="button" className="icon-btn" onClick={onCopyPng} title={t(lang, 'ct.copyPng')} aria-label={t(lang, 'ct.copyPng')}>⧉</button>
+          <button type="button" className="icon-btn" onClick={onExport} title={t(lang, 'ct.export')} aria-label={t(lang, 'ct.export')} data-testid="chart-viewer-export">⇩</button>
           <button type="button" className="icon-btn" onClick={onClose} title={t(lang, mode === 'full' ? 'ct.exitFullscreen' : 'ct.close')} aria-label={t(lang, 'ct.close')} data-testid="chart-viewer-close">✕</button>
         </header>
         <div className="chart-viewer-body">

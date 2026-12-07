@@ -129,6 +129,26 @@ function tableOutput(id: string, analysisId: string, columns: Column[], values: 
   };
 }
 
+describe('distinct response fitting', () => {
+  const rule = findTutorial('tutorial-rsm-001')!.steps.find((step) => step.id === 'fit-models')!.validation;
+  const fit = (model: StoredModel, id: string) => ({
+    ...tableOutput(id, 'rsmanalyze', sampleSheet.columns),
+    model,
+  });
+  it('four repeats of one output are still one fitted response', () => {
+    const result = validateStep(rule, facts({ outputs: Array.from({ length: 4 }, (_, i) => fit(models[0], 'fit' + i)) }));
+    expect(result.status).toBe('pending');
+    expect(result.evidence?.completeResponses).toEqual([responseNames[0]]);
+  });
+  it('completes only with all four fresh responses from the same worksheet', () => {
+    expect(validateStep(rule, facts({ outputs: models.map((model, i) => fit(model, 'fit' + i)) })).status).toBe('pass');
+    const changed = { ...sampleSheet, columns: sampleSheet.columns.map((col) => col.id === models[0].response.id
+      ? { ...col, values: [Number(col.values[0]) + 1, ...col.values.slice(1)] } : col) };
+    expect(validateStep(rule, facts({ worksheets: [changed], outputs: models.map((model, i) => fit(model, 'fit' + i)) }))
+      .evidence?.completeResponses).toEqual(responseNames.slice(1));
+  });
+});
+
 /* ── T-03 ─────────────────────────────────────────────────────────────── */
 
 describe('[T-03] a worksheet is the sample only when its data are the sample', () => {

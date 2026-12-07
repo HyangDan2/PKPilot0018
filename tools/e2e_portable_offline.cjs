@@ -305,7 +305,9 @@ async function section(title, body) {
       await openModelManager(page);
       const items = page.locator('[data-testid=mm-item]');
       check('two models are stored in the portable page', (await items.count()) === 2, String(await items.count()));
-      await items.first().click();
+      check('manager opens as a single list with details collapsed', (await page.getByTestId('mm-detail').count()) === 0);
+      await items.first().getByTestId('mm-details-toggle').click();
+      check('viewing a model does not pick it for optimization', !(await page.getByTestId('mm-optimizer').isEnabled()));
       await page.click('[data-testid=mm-surface]');
       await page.waitForSelector('[data-testid=surface3d]', { timeout: 20000 });
       await page.waitForTimeout(1500);
@@ -330,6 +332,7 @@ async function section(title, body) {
       await picks.nth(0).check();
       await picks.nth(1).check();
       await page.waitForTimeout(300);
+      await page.locator('.mm-compare > summary').click();
       check('the overlaid contour entry is enabled', await page.locator('[data-testid=mm-overlaid]').isEnabled());
       await page.click('[data-testid=mm-overlaid]');
       await page.waitForTimeout(1400);
@@ -432,33 +435,45 @@ async function section(title, body) {
       await page.click('[data-testid=menu-item-graphLayout]');
       await page.waitForSelector('[data-testid=graph-layout]');
       await page.waitForTimeout(400);
-      const library = page.locator('[data-testid^=gl-chart-]');
+      const library = page.getByTestId('gl-library-select').locator('option:not([value=""])');
       check('the layout editor lists the charts in the output', (await library.count()) >= 2, String(await library.count()));
-      await library.first().click();
+      await page.getByTestId('gl-library-select').selectOption('0');
+      await page.getByTestId('gl-place-chart').click();
       await page.waitForTimeout(400);
-      await library.nth(1).click();
+      await page.getByTestId('gl-library-select').selectOption('1');
+      await page.getByTestId('gl-place-chart').click();
       await page.waitForTimeout(400);
       check('two charts are placed on the page', (await page.locator('[data-testid=gl-panel]').count()) === 2, String(await page.locator('[data-testid=gl-panel]').count()));
+      await page.getByTestId('gl-tools-open').click();
+      await page.getByTestId('gl-tool-group').selectOption('annotations');
       await page.click('[data-testid=gl-add-text]');
+      await page.getByTestId('gl-tools-open').click();
+      await page.getByTestId('gl-properties-open').click();
       await page.fill('[data-testid=gl-text-input]', 'Portable build · figure 1');
       await page.waitForTimeout(200);
+      await page.getByTestId('gl-tools-open').click();
+      await page.getByTestId('gl-tool-group').selectOption('page');
       await page.selectOption('[data-testid=gl-page-preset]', 'a4-portrait');
       await page.waitForTimeout(300);
       const label = await page.locator('[data-testid=gl-page-label]').textContent();
       check('the page preset switches to A4 portrait', /210×297/.test(label || ''), label || '');
+      await page.click('[data-testid=gl-export-open]');
+      await page.selectOption('[data-testid=ge-format]', 'svg');
       const [svgDownload] = await Promise.all([
         page.waitForEvent('download'),
-        page.click('[data-testid=gl-export-svg]'),
+        page.click('[data-testid=ge-download]'),
       ]);
       const svgText = fs.readFileSync(await svgDownload.path(), 'utf8');
       fs.writeFileSync(path.join(OUT, 'phase3-3e-portable-figure.svg'), svgText);
       check('the figure exports as one SVG', svgText.includes('class="sigrun-figure"') && (svgText.match(/data-panel="/g) || []).length >= 2, `${svgText.length} bytes`);
+      await page.selectOption('[data-testid=ge-format]', 'png');
       const [pngDownload] = await Promise.all([
         page.waitForEvent('download'),
-        page.click('[data-testid=gl-export-png-300]'),
+        page.click('[data-testid=ge-download]'),
       ]);
       check('the figure exports as a 300 DPI PNG', /300dpi\.png$/.test(pngDownload.suggestedFilename()), pngDownload.suggestedFilename());
       fs.copyFileSync(await pngDownload.path(), path.join(OUT, 'phase3-3e-portable-figure-300dpi.png'));
+      await page.click('[data-testid=ge-close]');
       const [layoutDownload] = await Promise.all([
         page.waitForEvent('download'),
         page.click('[data-testid=gl-save]'),

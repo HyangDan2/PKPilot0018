@@ -1,0 +1,19 @@
+.ge-dialog{padding:0;border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-modal);width:min(470px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--surface);color:var(--text);overflow:auto}
+.ge-dialog::backdrop{background:var(--overlay)}
+.ge-head,.ge-foot{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ge-head{border-bottom:1px solid var(--border)}
+.ge-head h3,.ge-head p{margin:0}
+.ge-head p,.ge-summary{font-size:12px;color:var(--text-secondary)}
+.ge-body{padding:14px 18px}
+.ge-basic,.ge-triple{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ge-triple{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ge-body label{display:grid;gap:4px;font-size:12px}
+.ge-body select,.ge-body input:not([type=checkbox]){width:100%}
+.ge-summary{margin:10px 0}
+.ge-advanced{border-top:1px solid var(--border);padding:10px 0 0;font-size:13px}
+.ge-advanced summary{cursor:pointer;color:var(--text-body)}
+.ge-advanced fieldset{margin:10px 0 0;border:0;padding:0;min-width:0;display:grid;gap:10px}
+.ge-switches{display:flex;flex-wrap:wrap;gap:12px}
+.ge-switches label{display:flex;align-items:center}
+.ge-foot{justify-content:flex-end;border-top:1px solid var(--border)}
+.ge-alert{color:var(--danger);font-size:12px}

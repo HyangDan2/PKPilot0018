@@ -8,8 +8,6 @@ import type {
   ContourConfig,
   ContourRenderMode,
   ContourResolution,
-  ExportBackground,
-  ExportConfig,
   LegendPosition,
   MarkerShape,
   ReferenceLineConfig,
@@ -36,13 +34,14 @@ import {
   saveCustomStyle,
   type CustomChartStyle,
 } from '../lib/chartStyles';
-import { EXPORT_DPI_PRESETS, physicalToPixels, pixelsToPhysical, resolveExportSize } from '../lib/chartExport';
+import { normalizeExportConfig, physicalToPixels, pixelsToPhysical } from '../lib/chartExport';
 import { codedToActual } from '../lib/doe';
 import { commonNumericFactors } from '../lib/feasible';
 import { SURFACE_VIEW_PRESETS, surfaceResolutionPoints } from '../lib/surface3d';
 import { factorDisplayRange } from '../lib/modelPredictor';
 import { getChartWarnings } from '../lib/charts';
 import { t } from '../lib/i18n';
+import { GraphExportDialog } from './GraphExportDialog';
 
 export type ChartDrawerTab = 'general' | 'scale' | 'series' | 'style' | 'reference' | 'legend' | 'export' | 'surface' | 'feasible';
 
@@ -53,7 +52,6 @@ const BASE_TABS: { id: ChartDrawerTab; key: string }[] = [
   { id: 'style', key: 'cd.tab.style' },
   { id: 'reference', key: 'cd.tab.reference' },
   { id: 'legend', key: 'cd.tab.legend' },
-  { id: 'export', key: 'cd.tab.export' },
 ];
 
 /** The 3D tab belongs to a 3D chart; the overlaid tab to an overlaid one. */
@@ -76,9 +74,9 @@ interface Props {
   onApply: (config: ChartConfig) => void;
   onClose: () => void;
   onReset: (config: ChartConfig) => void;
-  onExport: (config: ChartConfig, format: 'svg' | 'png') => void;
-  onCopyPng: (config: ChartConfig) => void;
-  onBatchExport: (config: ChartConfig, format: 'svg' | 'png') => void;
+  onExport: (config: ChartConfig, format: 'svg' | 'png') => void | Promise<void>;
+  onCopyPng: (config: ChartConfig) => void | Promise<void>;
+  onBatchExport: (config: ChartConfig, format: 'svg' | 'png') => void | Promise<void>;
   onGeneratePairs: (config: ChartConfig) => void;
   styleClipboard: ChartStylePack | null;
   onCopyStyle: (config: ChartConfig) => void;
@@ -241,7 +239,8 @@ export function ChartPropertiesDrawer({
     if (!config.appearance?.title && chart.title) config.appearance = { ...(config.appearance ?? {}), title: chart.title };
     return config;
   });
-  const [tab, setTab] = useState<ChartDrawerTab>(initialTab);
+  const [tab, setTab] = useState<ChartDrawerTab>(initialTab === 'export' ? 'general' : initialTab);
+  const [showExport, setShowExport] = useState(initialTab === 'export');
   const [scaleAxis, setScaleAxis] = useState<'x' | 'y' | 'z' | 'y2'>(initialAxis);
   const [pointStyleIndex, setPointStyleIndex] = useState(0);
   const [customStyles, setCustomStyles] = useState<CustomChartStyle[]>(() => loadCustomStyles());
@@ -268,7 +267,7 @@ export function ChartPropertiesDrawer({
     const fresh = fullChartConfig(chart);
     if (!fresh.appearance?.title && chart.title) fresh.appearance = { ...(fresh.appearance ?? {}), title: chart.title };
     setDraft(fresh);
-    setTab(initialTab);
+    setTab(initialTab === 'export' ? 'general' : initialTab);
     setScaleAxis(initialAxis);
     history.current.clear();
     onPreview(fresh);
@@ -291,12 +290,10 @@ export function ChartPropertiesDrawer({
   const axisKey: 'xAxis' | 'yAxis' | 'series' = scaleAxis === 'y2' ? 'yAxis' : scaleAxis === 'z' ? 'series' : scaleAxis === 'x' ? 'xAxis' : 'yAxis';
   const axis: AxisConfig = (draft[axisKey === 'series' ? 'xAxis' : axisKey] ?? {}) as AxisConfig;
   const contour = { ...defaultChartConfig().contour!, ...(draft.contour ?? {}) } as ContourConfig;
-  const exportCfg = { ...defaultChartConfig().export!, ...(draft.export ?? {}) } as ExportConfig;
   const rsm = draft.rsm ?? {};
   const warnings = useMemo(() => getChartWarnings(chart, draft), [chart, draft]);
   const logWarning = warnings.find((warning) => warning.code === 'log-nonpositive');
   const extrapolated = Boolean(model && rsmViewIsExtrapolated(model, rsm));
-  const exportSize = resolveExportSize(exportCfg, 560, 300);
 
   const axisOptions: { value: 'x' | 'y' | 'z' | 'y2'; label: string }[] = [
     { value: 'x' as const, label: tLabel('cd.axis.x') },
@@ -348,7 +345,7 @@ export function ChartPropertiesDrawer({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
+      if (showExport || !(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
       if (key === 'z' && !event.shiftKey) {
         event.preventDefault();
@@ -362,16 +359,18 @@ export function ChartPropertiesDrawer({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const updateExport = (mutate: (config: ExportConfig) => void) => {
-    const next = clone(exportCfg);
-    mutate(next);
-    patch((config) => { config.export = next; });
-  };
-
-  /** Physical size wins unless the author typed an explicit pixel box. */
-  const editPhysical = (mutate: (config: ExportConfig) => void) => {
-    updateExport((config) => { mutate(config); config.widthPx = 0; config.heightPx = 0; });
-  };
+  const exportDialog = showExport && (
+    <GraphExportDialog
+      lang={lang}
+      kind="chart"
+      initial={normalizeExportConfig(draft.export)}
+      onClose={initialTab === 'export' ? onClose : () => setShowExport(false)}
+      onDownload={(config) => onExport({ ...draft, export: config }, config.format)}
+      onCopy={(config) => onCopyPng({ ...draft, export: config })}
+      onBatch={(config) => onBatchExport({ ...draft, export: config }, config.format)}
+    />
+  );
+  if (initialTab === 'export') return exportDialog || null;
 
   return (
     <div className="cd-backdrop" data-testid="chart-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -1824,129 +1823,7 @@ export function ChartPropertiesDrawer({
             </>
           )}
 
-          {tab === 'export' && (
-            <>
-              <Group title={tLabel('cd.exportFormat')}>
-                <div className="cd-subtabs">
-                  {(['svg', 'png'] as const).map((format) => (
-                    <button
-                      key={format}
-                      type="button"
-                      className={`cd-chip${(exportCfg.format ?? 'svg') === format ? ' active' : ''}`}
-                      onClick={() => updateExport((config) => { config.format = format; })}
-                      data-testid={`cd-format-${format}`}
-                    >
-                      {format.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-                <div className="cd-subtabs">
-                  {EXPORT_DPI_PRESETS.map((dpi) => (
-                    <button
-                      key={dpi}
-                      type="button"
-                      className={`cd-chip${exportCfg.dpi === dpi ? ' active' : ''}`}
-                      onClick={() => { updateExport((config) => { config.dpi = dpi; config.widthPx = 0; config.heightPx = 0; }); }}
-                      data-testid={`cd-dpi-${dpi}`}
-                    >
-                      {dpi}
-                    </button>
-                  ))}
-                  <input
-                    className="cd-input cd-dpi-custom"
-                    type="number"
-                    min={72}
-                    max={1200}
-                    aria-label={tLabel('cd.exportDpiCustom')}
-                    placeholder={tLabel('cd.exportDpiCustom')}
-                    value={EXPORT_DPI_PRESETS.includes(exportCfg.dpi as 150 | 300 | 600) ? '' : exportCfg.dpi}
-                    onChange={(event) => { updateExport((config) => { config.dpi = num(event.target.value) ?? 300; config.widthPx = 0; config.heightPx = 0; }); }}
-                  />
-                </div>
-                <div className="cd-pair">
-                  <span className="cd-pair-label">{tLabel('cd.exportPhysical')}</span>
-                  <input
-                    className="cd-input"
-                    type="number"
-                    aria-label={tLabel('cd.exportWidth')}
-                    value={show(exportCfg.physicalWidth)}
-                    onChange={(event) => editPhysical((config) => { config.physicalWidth = num(event.target.value) ?? 160; })}
-                  />
-                  <span className="cd-times">×</span>
-                  <input
-                    className="cd-input"
-                    type="number"
-                    aria-label={tLabel('cd.exportHeight')}
-                    value={show(exportCfg.physicalHeight)}
-                    onChange={(event) => editPhysical((config) => { config.physicalHeight = num(event.target.value) ?? 100; })}
-                  />
-                  <select
-                    className="cd-input cd-unit"
-                    aria-label={tLabel('cd.exportUnit')}
-                    value={exportCfg.physicalUnit}
-                    onChange={(event) => editPhysical((config) => { config.physicalUnit = event.target.value as 'mm' | 'in'; })}
-                  >
-                    <option value="mm">mm</option>
-                    <option value="in">in</option>
-                  </select>
-                </div>
-                <div className="cd-pair">
-                  <span className="cd-pair-label">{tLabel('cd.exportPixels')}</span>
-                  <input
-                    className="cd-input"
-                    type="number"
-                    aria-label={tLabel('cd.exportWidth')}
-                    value={exportSize.widthPx}
-                    onChange={(event) => {
-                      const value = num(event.target.value) ?? exportSize.widthPx;
-                      updateExport((config) => { config.widthPx = value; config.heightPx = exportSize.heightPx; });
-                    }}
-                  />
-                  <span className="cd-times">×</span>
-                  <input
-                    className="cd-input"
-                    type="number"
-                    aria-label={tLabel('cd.exportHeight')}
-                    value={exportSize.heightPx}
-                    onChange={(event) => {
-                      const value = num(event.target.value) ?? exportSize.heightPx;
-                      updateExport((config) => { config.widthPx = exportSize.widthPx; config.heightPx = value; });
-                    }}
-                  />
-                  <span className="cd-times">px</span>
-                </div>
-                <small className="cd-hint" data-testid="cd-export-size">
-                  {exportSize.widthPx} × {exportSize.heightPx} px · {exportSize.physicalWidth} × {exportSize.physicalHeight} {exportSize.physicalUnit} @ {exportSize.dpi} DPI
-                </small>
-              </Group>
-              <Group title={tLabel('cd.exportBackground')}>
-                <SelectField<ExportBackground>
-                  label={tLabel('cd.exportBackground')}
-                  value={exportCfg.background}
-                  options={[
-                    { value: 'transparent', label: tLabel('cd.bg.transparent') },
-                    { value: 'white', label: tLabel('cd.bg.white') },
-                    { value: 'current', label: tLabel('cd.bg.current') },
-                  ]}
-                  onChange={(value) => updateExport((config) => { config.background = value; })}
-                />
-                <Toggle label={tLabel('cd.exportIncludeTitle')} checked={exportCfg.includeTitle} onChange={(value) => updateExport((config) => { config.includeTitle = value; })} />
-                <Toggle label={tLabel('cd.exportIncludeLegend')} checked={exportCfg.includeLegend} onChange={(value) => updateExport((config) => { config.includeLegend = value; })} />
-                <small className="cd-hint">{tLabel('cd.exportHint')}</small>
-              </Group>
-              <Group title={tLabel('cd.exportDownload')}>
-                <button type="button" className="btn primary cd-wide" onClick={() => onExport(draft, exportCfg.format ?? 'svg')} data-testid="cd-export-download">
-                  {tLabel('cd.exportDownload')}
-                </button>
-                <button type="button" className="btn ghost cd-wide" onClick={() => onCopyPng(draft)} data-testid="cd-export-copy">
-                  {tLabel('cd.exportCopy')}
-                </button>
-                <button type="button" className="btn ghost cd-wide" onClick={() => onBatchExport(draft, exportCfg.format ?? 'svg')} data-testid="cd-export-batch">
-                  {tLabel('cd.exportBatch')}
-                </button>
-              </Group>
-            </>
-          )}
+
         </div>
 
         <footer className="cd-foot">
@@ -1956,6 +1833,7 @@ export function ChartPropertiesDrawer({
             <button type="button" className="btn ghost" onClick={() => onApplyAll(draft)} data-testid="cd-apply-all">{tLabel('cd.applyAll')}</button>
           </div>
           <div className="cd-foot-main">
+            <button type="button" className="btn ghost" onClick={() => setShowExport(true)} data-testid="cd-export-open">{tLabel('ct.export')}</button>
             <button type="button" className="btn ghost" onClick={() => { const defaults = defaultChartConfig((draft.appearance?.preset as ChartStylePresetId) ?? 'engineering'); history.current.push(draft); setDraft(defaults); onReset(defaults); }} data-testid="cd-reset">{tLabel('cd.reset')}</button>
             <button type="button" className="btn ghost" onClick={onClose} data-testid="cd-cancel">{tLabel('cd.cancel')}</button>
             <button type="button" className="btn primary" onClick={() => onApply(draft)} data-testid="cd-apply">{tLabel('cd.apply')}</button>
@@ -1963,6 +1841,7 @@ export function ChartPropertiesDrawer({
         </footer>
         <div className="cd-note">{tLabel('cd.previewNote')}</div>
       </aside>
+      {exportDialog}
     </div>
   );
 }

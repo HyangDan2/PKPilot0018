@@ -143,14 +143,16 @@ async function partUi(browser, errors) {
   await page.click('[data-testid=sample-process]');
   await page.waitForTimeout(500);
   await runHistogram(page);
-  check('chart copy controls rendered', (await page.locator('[data-testid=chart-copy]').count()) >= 1);
+  check('shared chart export entry rendered', (await page.locator('[data-testid=chart-export]').count()) >= 1);
   await page.locator('[data-testid=card-copy]').first().click();
   await page.waitForTimeout(800);
   const clip = await copyTypes(page);
   check('card copy writes a PNG image to the clipboard', clip.includes('image/png'), clip.join(','));
   const toasts = await page.locator('.toast').allInnerTexts();
   check('card copy reports success', toasts.some((text) => /copied|복사/i.test(text)), toasts.join(' | '));
-  await page.locator('[data-testid=chart-copy]').first().click();
+  await page.locator('[data-testid=chart-frame]').first().hover();
+  await page.locator('[data-testid=chart-export]').first().click();
+  await page.click('[data-testid=ge-copy]');
   await page.waitForTimeout(800);
   const clip2 = await copyTypes(page);
   check('single-chart copy writes a PNG image', clip2.includes('image/png'), clip2.join(','));
