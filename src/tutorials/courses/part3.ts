@@ -544,8 +544,8 @@ export const FLAGSHIP_TUTORIAL: RawTutorial = {
       id: 'layout',
       title: L('Step 10 · Figure layout and export', '10단계 · 그림 배치와 내보내기'),
       instruction: L(
-        'Open the layout editor, place at least two charts (for example the overlaid contour and the 3D surface), add a figure label, save the layout and export a PNG.',
-        '배치 편집기를 열고 차트를 두 개 이상 배치하십시오(예: 중첩 등고선과 3D 표면). 그림 번호를 추가하고 배치를 저장한 뒤 PNG로 내보내십시오.',
+        'Choose and add two charts (for example the overlaid contour and the 3D surface). Click “Add figure number” once, then “Save layout” and export as PNG.',
+        '결과 차트를 두 개 골라 각각 추가하세요(예: 중첩 등고선, 3D 표면). 상단의 ‘그림 번호 추가’를 한 번 누르면 (a)가 들어갑니다. ‘배치 저장’을 누른 뒤 PNG로 내보내세요.',
       ),
       expected: L('A saved layout with two chart panels and one figure label, and an exported PNG.', '차트 패널 2개와 그림 번호 1개가 있는 저장 배치, 그리고 내보낸 PNG입니다.'),
       action: { action: 'open-layout', layout: { minChartPanels: 2 } },

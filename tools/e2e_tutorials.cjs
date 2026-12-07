@@ -128,14 +128,18 @@ async function closeIfOpen(page, testid, closer) {
 
 async function composeFigure(page, { exportPng = true } = {}) {
   if (!(await page.locator('[data-testid=graph-layout]').count())) return false;
-  const charts = page.locator('[data-testid^=gl-chart-]');
-  if ((await charts.count()) === 0) return false;
-  await charts.nth(0).click();
-  await wait(page, 200);
-  if ((await charts.count()) > 1) { await charts.nth(1).click(); await wait(page, 200); }
+  const charts = page.getByTestId('gl-library-select');
+  const count = await charts.locator('option:not([value=""])').count();
+  if (!count) return false;
+  for (let i = 0; i < Math.min(count, 2); i++) {
+    await charts.selectOption(String(i));
+    await page.getByTestId('gl-place-chart').click();
+    await wait(page, 200);
+  }
   if (await page.locator('[data-testid=gl-add-figure-label]').count()) {
     await page.click('[data-testid=gl-add-figure-label]');
-    await wait(page, 150);
+    const text = await page.locator('[data-kind=figure-label] .gl-figure').last().innerText();
+    if (!/^\([a-z]+\)$/.test(text)) throw new Error('One click must place an automatically numbered figure label');
   }
   await page.click('[data-testid=gl-save]');
   await wait(page, 300);

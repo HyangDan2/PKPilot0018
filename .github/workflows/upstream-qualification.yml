@@ -35,6 +35,8 @@ jobs:
           ONLY: tutorial-rsm-001
         run: npm run qa:tutorials
       - run: npm run qa:force-exit
+      - name: Graph layout UX and portable export
+        run: npm run build:portable && node tools/e2e_uat_graph_export.cjs
       - name: Package the verified canonical source
         run: |
           set -euo pipefail

@@ -409,20 +409,27 @@ async function axisMin(card) {
     await page.click('[data-testid=menu-item-graphLayout]');
     await page.waitForSelector('[data-testid=graph-layout]');
     await page.waitForTimeout(400);
-    const libraryButtons = page.locator('[data-testid^=gl-chart-]');
+    const libraryButtons = page.getByTestId('gl-library-select').locator('option:not([value=""])');
     const libraryCount = await libraryButtons.count();
     check('the editor lists the charts in the output', libraryCount >= 2, String(libraryCount));
 
-    await libraryButtons.first().click();
+    await page.getByTestId('gl-library-select').selectOption('0');
+    await page.getByTestId('gl-place-chart').click();
     await page.waitForTimeout(500);
     check('a chart is placed on the page', (await page.locator('[data-testid=gl-panel]').count()) === 1);
-    await libraryButtons.nth(1).click();
+    await page.getByTestId('gl-library-select').selectOption('1');
+    await page.getByTestId('gl-place-chart').click();
     await page.waitForTimeout(400);
     check('a second chart lands without covering the first', (await page.locator('[data-testid=gl-panel]').count()) === 2);
 
+    await page.getByTestId('gl-tools-open').click();
+    await page.getByTestId('gl-tool-group').selectOption('annotations');
     await page.click('[data-testid=gl-add-text]');
+    await page.getByTestId('gl-tools-open').click();
+    await page.getByTestId('gl-properties-open').click();
     await page.fill('[data-testid=gl-text-input]', 'Figure 1. Yield response');
     await page.waitForTimeout(200);
+    await page.getByTestId('gl-tools-open').click();
     await page.click('[data-testid=gl-add-arrow]');
     await page.click('[data-testid=gl-add-rectangle]');
     await page.click('[data-testid=gl-add-figure-label]');
@@ -431,12 +438,14 @@ async function axisMin(card) {
     check('every annotation tool adds a panel', panelCount === 6, String(panelCount));
     await page.screenshot({ path: path.join(OUT, 'phase3-3d-layout.png') });
 
+    await page.getByTestId('gl-tool-group').selectOption('page');
     await page.selectOption('[data-testid=gl-page-preset]', 'a4-portrait');
     await page.waitForTimeout(400);
     const pageLabel = await page.locator('[data-testid=gl-page-label]').textContent();
     check('the page preset changes the figure size', /210×297/.test(pageLabel || ''), pageLabel || '');
 
     await page.selectOption('[data-testid=gl-page-preset]', 'a4-landscape');
+    await page.getByTestId('gl-tools-open').click();
     await page.waitForTimeout(300);
 
     // Drag the first panel and prove the position really moved.
@@ -453,6 +462,8 @@ async function axisMin(card) {
     await page.locator('[data-testid=gl-panel]').first().click({ position: { x: 8, y: 8 } });
     await page.waitForTimeout(150);
     const countBeforeDuplicate = await page.locator('[data-testid=gl-panel]').count();
+    await page.getByTestId('gl-tools-open').click();
+    await page.getByTestId('gl-tool-group').selectOption('arrange');
     await page.click('[data-testid=gl-duplicate]');
     await page.waitForTimeout(300);
     check('a panel can be duplicated', (await page.locator('[data-testid=gl-panel]').count()) === countBeforeDuplicate + 1);
@@ -466,12 +477,14 @@ async function axisMin(card) {
     await page.click('[data-testid=gl-undo]');
     await page.waitForTimeout(200);
 
+    await page.getByTestId('gl-tools-open').click();
     // Arrange: two panels, aligned and matched in size.
     const panels = page.locator('[data-testid=gl-panel]');
     await panels.nth(0).click({ position: { x: 5, y: 5 } });
     await panels.nth(1).click({ position: { x: 5, y: 5 }, modifiers: ['Shift'] });
     await page.waitForTimeout(200);
     const beforeAlign = await panels.nth(1).boundingBox();
+    await page.getByTestId('gl-tools-open').click();
     await page.click('[data-testid=gl-align-left]');
     await page.waitForTimeout(300);
     const afterAlignFirst = await panels.nth(0).boundingBox();
@@ -483,8 +496,8 @@ async function axisMin(card) {
     const sizeSecond = await panels.nth(1).boundingBox();
     check('same-size makes the selected panels equal', Math.abs(sizeFirst.width - sizeSecond.width) < 2 && Math.abs(sizeFirst.height - sizeSecond.height) < 2, `${Math.round(sizeFirst.width)}×${Math.round(sizeFirst.height)} / ${Math.round(sizeSecond.width)}×${Math.round(sizeSecond.height)}`);
 
+    await page.getByTestId('gl-tool-group').selectOption('style');
     await page.selectOption('[data-testid=gl-style-preset]', 'dark');
-    await page.click('[data-testid=gl-unify]');
     await page.waitForTimeout(500);
     const darkCharts = await page.locator('[data-testid=gl-panel] svg[data-chart-style="dark"]').count();
     check('one style is applied to every chart panel', darkCharts > 0, String(darkCharts));
