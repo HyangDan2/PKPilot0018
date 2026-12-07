@@ -17,6 +17,7 @@ import { PUBLIC_EDITION } from './editions/public';
 import { ENTERPRISE_EDITION } from './editions/enterprise';
 import { shortName } from './editionMeta';
 import { buildYearFrom } from './buildYear';
+import { withBetaPreview } from './betaPreview';
 
 export type EditionId = 'public' | 'enterprise';
 
@@ -73,7 +74,7 @@ const selected: ProductEdition = EDITION === 'enterprise' ? ENTERPRISE_EDITION :
 
 /** The edition record with the version and base path the build actually used. */
 export const PRODUCT: ProductEdition = {
-  ...selected,
+  ...withBetaPreview(selected, import.meta.env.BASE_URL),
   // The version is injected from package.json at build time, so it cannot drift.
   APP_VERSION: import.meta.env.VITE_APP_VERSION || selected.APP_VERSION,
   BASE_PATH: import.meta.env.BASE_URL || selected.BASE_PATH,

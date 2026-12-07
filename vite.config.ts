@@ -4,11 +4,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { productPlugin, selectEdition } from './tools/product_plugin';
 import { basePathFor } from './src/config/basePath';
+import { withBetaPreview } from './src/config/betaPreview';
 import { buildYearFrom } from './src/config/buildYear';
 import { readCommit } from './tools/build_manifest.mjs';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
-const edition = selectEdition();
+const requestedBase = process.env.VITE_BASE_PATH || process.env.BASE_PATH;
+const edition = withBetaPreview(selectEdition(), requestedBase);
 const root = fileURLToPath(new URL('.', import.meta.url));
 /* WO-B04: the About panel prints the commit and the build day it was made from.
    SOURCE_DATE_EPOCH keeps both reproducible when the packager sets the clock. */
@@ -19,7 +21,7 @@ const buildDate = process.env.SOURCE_DATE_EPOCH
 // Statelia is published under a GitHub Pages project sub-path by default; a
 // customer build can state its own base with VITE_BASE_PATH (root, sub-path).
 export default defineConfig({
-  base: basePathFor(edition, process.env.VITE_BASE_PATH || process.env.BASE_PATH),
+  base: basePathFor(edition, requestedBase),
   plugins: [react(), productPlugin(edition)],
   define: {
     'import.meta.env.VITE_EDITION': JSON.stringify(edition.EDITION_ID),
