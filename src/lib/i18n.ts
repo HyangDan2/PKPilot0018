@@ -419,6 +419,9 @@ const en: Dict = {
   'nav.apphubSub': 'Apps Catalog',
 
   'tb.sample': 'Sample data',
+  'tb.label': 'Worksheet shortcuts',
+  'tb.scrollLeft': 'Scroll toolbar left',
+  'tb.scrollRight': 'Scroll toolbar right',
   'tb.desc': 'Descriptive',
   'tb.imr': 'I-MR',
   'tb.hist': 'Histogram',
@@ -2487,6 +2490,9 @@ const ko: Dict = {
   'nav.apphubSub': '앱 카탈로그',
 
   'tb.sample': '샘플 데이터',
+  'tb.label': '워크시트 바로가기',
+  'tb.scrollLeft': '도구 막대 왼쪽으로',
+  'tb.scrollRight': '도구 막대 오른쪽으로',
   'tb.desc': '기술통계',
   'tb.imr': 'I-MR',
   'tb.hist': '히스토그램',

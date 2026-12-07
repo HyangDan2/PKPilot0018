@@ -27,6 +27,16 @@ export function IconChart({ size, className }: IconProps) {
   );
 }
 
+export function IconBook({ size, className }: IconProps) {
+  return <svg {...base(size, className)}><path d="M12 6c-3-2-6-2-10-1v13c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v13" /></svg>;
+}
+export function IconControlSeries({ size, className }: IconProps) {
+  return <svg {...base(size, className)}><path d="M3 5h18M3 19h18M4 13l4-3 4 5 4-6 4 2" /></svg>;
+}
+export function IconCapability({ size, className }: IconProps) {
+  return <svg {...base(size, className)}><path d="M4 5v14M20 5v14M4 18c4 0 4-9 8-9s4 9 8 9" /></svg>;
+}
+
 export function IconTable({ size, className }: IconProps) {
   return (
     <svg {...base(size, className)}>

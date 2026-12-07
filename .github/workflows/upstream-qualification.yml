@@ -30,6 +30,17 @@ jobs:
       - run: pip install -r qa/reference/requirements.txt
       - run: npm run qa:stats
       - run: npm run build
+      - name: Single-row toolbar and keyboard tooltips
+        run: |
+          set -euo pipefail
+          npm run preview -- --port 4178 > "$RUNNER_TEMP/statelia-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:4178/PKPilot0018/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/e2e_uat_toolbar.cjs
       - name: Tutorial auto-save and optimizer handoff
         env:
           ONLY: tutorial-rsm-001
