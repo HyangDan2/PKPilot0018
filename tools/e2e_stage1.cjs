@@ -296,10 +296,22 @@ async function partMenus(browser) {
   await page.waitForSelector('[data-testid=ctx-menu]');
   await page.hover('[data-testid=ctx-item-col-type]');
   await page.waitForSelector('[data-testid=ctx-submenu-col-type]');
-  const textChecked = await page.locator('[data-testid=ctx-item-type-text]').getAttribute('aria-checked');
-  check('data type menu checks the current type', textChecked === 'true', String(textChecked));
-  await page.click('[data-testid=ctx-item-type-text]');
-  await page.waitForTimeout(150);
+  const numeric = page.locator('[data-testid=ctx-item-type-numeric]');
+  const textType = page.locator('[data-testid=ctx-item-type-text]');
+  const initialNumeric = await numeric.getAttribute('aria-checked');
+  const initialText = await textType.getAttribute('aria-checked');
+  check('data type menu marks the new default numeric column',
+    initialNumeric === 'true' && initialText === 'false', `numeric=${initialNumeric}, text=${initialText}`);
+  await textType.click();
+  await page.click('[data-testid=ws-colhead-C2]', { button: 'right' });
+  await page.waitForSelector('[data-testid=ctx-menu]');
+  await page.hover('[data-testid=ctx-item-col-type]');
+  await page.waitForSelector('[data-testid=ctx-submenu-col-type]');
+  const changedNumeric = await numeric.getAttribute('aria-checked');
+  const changedText = await textType.getAttribute('aria-checked');
+  check('data type menu marks explicit change to text',
+    changedNumeric === 'false' && changedText === 'true', `numeric=${changedNumeric}, text=${changedText}`);
+  await page.keyboard.press('Escape');
 
   // row menu: insert above / delete
   await page.click('[data-testid=ws-rownum-1]', { button: 'right' });
