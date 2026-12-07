@@ -2,7 +2,7 @@ name: Qualify common Statelia upstream
 
 on:
   push:
-    branches: [integration/upstream-hotfixes, qualification/doe-pooling]
+    branches: [integration/upstream-hotfixes, qualification/doe-pooling, qualification/release-1.0.1]
   workflow_dispatch:
 
 permissions:

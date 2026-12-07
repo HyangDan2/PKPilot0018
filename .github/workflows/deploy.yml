@@ -79,18 +79,14 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release
-          path: release/
-          retention-days: 30
+      # Portable files are generated above only for CI, not distributed.
 
-      # Publish a verified beta snapshot below, never in place of the stable build.
+      # Mirror this stable snapshot to an isolated preview for the next QA cycle.
       - name: Check out pinned beta preview
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
-          ref: 1d61ae17797db5373f2af384fef4024d14adedc5
+          ref: ${{ github.sha }}
           path: beta-preview-src
           persist-credentials: false
 
