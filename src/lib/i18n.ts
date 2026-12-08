@@ -4,6 +4,7 @@
    keeps the same meaning with the familiar Korean statistical terms.
    ─────────────────────────────────────────────────────────────────────── */
 
+import { PRODUCT, PRODUCT_SHORT_NAME } from '../config/product';
 import type { Lang } from '../types';
 
 type Dict = Record<string, string>;
@@ -439,7 +440,7 @@ const en: Dict = {
   'view.korean': '한국어',
 
   'help.help': 'Help & shortcuts',
-  'help.about': 'About Statelia',
+  'help.about': 'About {productName}',
 
   'nav.menu': 'More — workspace utilities',
   'nav.workspace': 'WORKSPACE',
@@ -835,8 +836,8 @@ const en: Dict = {
   'file.saved': 'Project saved as a .sigrun.json file.',
   'file.loaded': 'Project restored from file.',
   'file.imported': 'Imported {n} rows into a new worksheet.',
-  'file.error': 'That file could not be read as a Statelia project (.sigrun.json).',
-  'file.versionNewer': 'That project was written by a newer build of Statelia. Open it with that build, or save it again from there.',
+  'file.error': 'That file could not be read as a {productName} project ({projectExtension}).',
+  'file.versionNewer': 'That project was written by a newer build of {productName}. Open it with that build, or save it again from there.',
   'file.versionInvalid': 'The project file states no usable schema version, so it was not opened.',
   'file.worksheetCorrupt': 'A worksheet in that project is damaged. Nothing was opened, so the work in this window is unchanged.',
   'file.modelCorrupt': 'A stored model in that project is damaged. Nothing was opened, so the work in this window is unchanged.',
@@ -894,9 +895,9 @@ const en: Dict = {
   'status.ooc': 'Out of control',
 
   'help.title': 'Help & shortcuts',
-  'help.overview': 'What Statelia is',
+  'help.overview': 'What {productName} is',
   'help.overviewText':
-    'Statelia is a statistical engineering suite that runs entirely in your browser on Sigrdrifa Engine. Data, analyses and charts never leave this tab; the workspace auto-saves to local storage in this browser.',
+    '{productName} is a statistical engineering suite that runs entirely in your browser on {engineName}. Data, analyses and charts never leave this tab; the workspace auto-saves to local storage in this browser.',
   'help.analyses': 'What you can run',
   'help.analysesList':
     'Excel (.xlsx) import and export for multi-sheet workbooks · descriptive statistics (with By groups) · Anderson–Darling normality test with probability plot · 1-sample, 2-sample (Welch/pooled) and paired t-tests · one-way ANOVA with Tukey HSD grouping · general linear model (multi-factor ANOVA, Type I and Type III SS, main-effect and interaction plots) · multiple linear regression with VIF and four-in-one residual plots · I-MR, Xbar-R, Xbar-S, P, NP, C and U control charts with the eight Nelson rules · process capability, Capability Sixpack and nonnormal capability (Weibull, lognormal, gamma) · Gage R&R (crossed and nested) · factorial DOE and response surface (contour) analysis · Weibull reliability with right censoring · power and sample size for t tests, one-way ANOVA and proportions · Pareto, histogram, boxplot, scatterplot and time series plots.',
@@ -920,9 +921,9 @@ const en: Dict = {
   'help.privacy': 'Privacy',
   'help.privacyText':
     'Everything is computed locally. No account, no upload, no tracking. Projects can be saved as .sigrun.json files you keep yourself.',
-  'about.title': 'About Statelia',
+  'about.title': 'About {productName}',
   'about.text':
-    'Statelia — a statistical engineering suite for the browser, powered by Sigrdrifa Engine v1.0. Statistics, control charts, capability, reliability, Gage R&R, DOE/RSM, stored models with contour and 3D surfaces, a multi-response optimizer and prediction profiler, a graph layout editor, and a single-file portable build that runs from file:// offline. Built by HD2Lab.',
+    '{productName} — a statistical engineering suite for the browser, powered by {engineName} {engineVersion}. Statistics, control charts, capability, reliability, Gage R&R, DOE/RSM, stored models with contour and 3D surfaces, a multi-response optimizer and prediction profiler, a graph layout editor, and a single-file portable build that runs from file:// offline. Built by {ownerBrand}.',
   'about.engine': 'Powered by {engine} {version}',
   'about.developed': 'Developed by {brand}',
   'about.features': 'What it does',
@@ -1574,7 +1575,7 @@ const en: Dict = {
   'cd.opt.secondary': 'Secondary Y axis series',
   'cd.opt.secondaryHint': 'Series numbers separated by commas (1-based).',
   'cd.stylePreset': 'Preset',
-  'cd.preset.sigrun-classic': 'Statelia Classic',
+  'cd.preset.sigrun-classic': '{productName} Classic',
   'cd.preset.engineering': 'Engineering',
   'cd.preset.scientific': 'Scientific',
   'cd.preset.corporate': 'Corporate',
@@ -1857,7 +1858,7 @@ const en: Dict = {
   'gl.copyFallback': 'Clipboard blocked: the PNG was downloaded instead.',
   'gl.saved': 'Layout saved (sigrun-layout.sigrun.json).',
   'gl.loaded': 'Layout restored ({n} panels).',
-  'gl.loadFailed': 'That file is not a Statelia layout.',
+  'gl.loadFailed': 'That file is not a {productName} layout.',
   'gl.rasterNote': 'A 3D surface is composited as a raster image; the vector charts stay vector.',
   'gl.vectorNote': 'Every panel in this figure is vector.',
   'gl.panelRaster': 'This panel is a 3D surface: it exports as a raster image at the page DPI.',
@@ -1974,7 +1975,7 @@ const en: Dict = {
   'cd.refColor': 'Colour',
 
   /* ── tutorial system, sample library and help center (WO-3E-11) ── */
-  'tut.learn': 'Learn Statelia',
+  'tut.learn': 'Learn {productName}',
   'tut.library': 'Tutorials',
   'tut.openLibrary': 'Open the tutorial library',
   'tut.panel': 'Tutorial',
@@ -2096,7 +2097,7 @@ const en: Dict = {
   'tut.restarted': 'Tutorial restarted; the practice project is unchanged.',
   'tut.backupTitle': 'Back up your project first',
   'tut.backupSub': 'The browser could not keep a copy of your project, so the practice has not started.',
-  'tut.backupBody': 'A practice replaces what is on screen. Browser storage is blocked or full, so Statelia cannot hold your project for you. Download the project file, then the practice starts with that backup in your hands.',
+  'tut.backupBody': 'A practice replaces what is on screen. Browser storage is blocked or full, so {productName} cannot hold your project for you. Download the project file, then the practice starts with that backup in your hands.',
   'tut.backupDownload': 'Project backup',
   'tut.backupDownloadNote': 'The file is your own project exactly as it is now (.sigrun.json). Open it later with File ▸ Open project.',
   'tut.backupDownloadAction': 'Download the backup and start the practice',
@@ -2133,7 +2134,7 @@ const en: Dict = {
   'tut.useCurrentConfirm': 'This practice will modify your current project. Continue?',
   'tut.exitTitle': 'End the practice',
   'tut.exitSub': 'Choose what happens to the practice project.',
-  'tut.savePracticeNote': 'Download the practice project as a .sigrun.json file; Statelia reads it back to verify it.',
+  'tut.savePracticeNote': 'Download the practice project as a {projectExtension} file; {productName} reads it back to verify it.',
   'tut.exportPracticeNote': 'Download the project file and the active worksheet as CSV.',
   'tut.exportPractice': 'Export project + CSV',
   'tut.keepPractice': 'Keep the practice for later',
@@ -2651,7 +2652,7 @@ const ko: Dict = {
   'view.korean': '한국어',
 
   'help.help': '도움말 · 단축키',
-  'help.about': 'Statelia 정보',
+  'help.about': '{productName} 정보',
 
   'nav.menu': '더 보기 — 워크스페이스 도구',
   'nav.workspace': '워크스페이스',
@@ -3047,8 +3048,8 @@ const ko: Dict = {
   'file.saved': '.sigrun.json 파일로 저장했습니다.',
   'file.loaded': '파일에서 프로젝트를 복원했습니다.',
   'file.imported': '새 워크시트에 {n}행을 가져왔습니다.',
-  'file.error': '이 파일을 Statelia 프로젝트(.sigrun.json)로 읽을 수 없습니다.',
-  'file.versionNewer': '이 프로젝트는 더 새로운 Statelia에서 저장되었습니다. 그 빌드에서 열거나, 그곳에서 다시 저장하세요.',
+  'file.error': '이 파일을 {productName} 프로젝트({projectExtension})로 읽을 수 없습니다.',
+  'file.versionNewer': '이 프로젝트는 더 새로운 {productName}에서 저장되었습니다. 그 빌드에서 열거나, 그곳에서 다시 저장하세요.',
   'file.versionInvalid': '프로젝트 파일에 쓸 수 있는 스키마 버전이 없어 열지 않았습니다.',
   'file.worksheetCorrupt': '프로젝트의 워크시트가 손상되었습니다. 아무것도 열지 않았으므로 이 창의 작업은 그대로입니다.',
   'file.modelCorrupt': '프로젝트의 저장 모형이 손상되었습니다. 아무것도 열지 않았으므로 이 창의 작업은 그대로입니다.',
@@ -3105,9 +3106,9 @@ const ko: Dict = {
   'status.ooc': '관리이탈',
 
   'help.title': '도움말 · 단축키',
-  'help.overview': 'Statelia 소개',
+  'help.overview': '{productName} 소개',
   'help.overviewText':
-    'Statelia는 브라우저 안에서 완전히 실행되는 통계 엔지니어링 스위트이며 Sigrdrifa Engine이 분석을 수행합니다. 데이터와 분석 결과, 차트는 이 탭을 벗어나지 않으며 워크스페이스는 이 브라우저의 로컬 저장소에 자동 저장됩니다.',
+    '{productName}는 브라우저 안에서 완전히 실행되는 통계 엔지니어링 스위트이며 {engineName}이 분석을 수행합니다. 데이터와 분석 결과, 차트는 이 탭을 벗어나지 않으며 워크스페이스는 이 브라우저의 로컬 저장소에 자동 저장됩니다.',
   'help.analyses': '실행할 수 있는 분석',
   'help.analysesList':
     'Excel(.xlsx) 다중 시트 가져오기·내보내기 · 기술통계량(그룹별) · Anderson–Darling 정규성 검정과 정규확률도 · 1표본·2표본(Welch/pooled)·대응 t검정 · 일원배치 분산분석과 Tukey HSD 그룹 문자 · 일반선형모형(다요인 분산분석, Type I·III 제곱합, 주효과·교호작용 그림) · 다중 선형회귀(VIF, 4-in-1 잔차 그림) · I-MR·Xbar-R·Xbar-S·P·NP·C·U 관리도와 8가지 Nelson 규칙 · 공정능력과 Sixpack, 비정규 공정능력(Weibull·로그정규·감마) · Gage R&R(교차·중첩) · 요인설계와 반응표면(등고선) 분석 · 우측 중도절단을 포함한 Weibull 신뢰성 분석 · t검정·일원배치 ANOVA·비율의 검정력과 표본 크기 · 파레토·히스토그램·상자그림·산점도·시계열 그림.',
@@ -3126,9 +3127,9 @@ const ko: Dict = {
   'help.privacy': '개인정보',
   'help.privacyText':
     '모든 계산은 로컬에서 이루어집니다. 계정도, 업로드도, 추적도 없습니다. 프로젝트는 직접 보관하는 .sigrun.json 파일로 저장할 수 있습니다.',
-  'about.title': 'Statelia 정보',
+  'about.title': '{productName} 정보',
   'about.text':
-    'Statelia — Sigrdrifa Engine v1.0 기반의 브라우저용 통계 엔지니어링 스위트입니다. 기술통계·가설검정·Tukey 포함 분산분석·회귀분석·관리도·공정능력·신뢰성·Gage R&R·DOE/RSM, 저장 모형의 등고선과 3D 곡면, 다중 반응 최적화기와 예측 프로파일러, 그래프 레이아웃 편집기, 그리고 네트워크 없이 file://로 여는 단일 파일 포터블 빌드까지 포함합니다. HD2Lab 제작.',
+    '{productName} — {engineName} {engineVersion} 기반의 브라우저용 통계 엔지니어링 스위트입니다. 기술통계·가설검정·Tukey 포함 분산분석·회귀분석·관리도·공정능력·신뢰성·Gage R&R·DOE/RSM, 저장 모형의 등고선과 3D 곡면, 다중 반응 최적화기와 예측 프로파일러, 그래프 레이아웃 편집기, 그리고 네트워크 없이 file://로 여는 단일 파일 포터블 빌드까지 포함합니다. {ownerBrand} 제작.',
   'about.engine': '{engine} {version} 기반',
   'about.developed': '{brand} 제작',
   'about.features': '기능 소개',
@@ -3785,7 +3786,7 @@ const ko: Dict = {
   'cd.opt.secondary': '보조 Y축 계열',
   'cd.opt.secondaryHint': '계열 번호를 쉼표로 구분합니다(1부터).',
   'cd.stylePreset': '프리셋',
-  'cd.preset.sigrun-classic': '스타텔리아 클래식',
+  'cd.preset.sigrun-classic': '{localProductName} 클래식',
   'cd.preset.engineering': '엔지니어링',
   'cd.preset.scientific': '과학 출판',
   'cd.preset.corporate': '기업 발표',
@@ -4067,7 +4068,7 @@ const ko: Dict = {
   'gl.copyFallback': '클립보드가 막혀 PNG로 내려받았습니다.',
   'gl.saved': '레이아웃을 저장했습니다 (sigrun-layout.sigrun.json).',
   'gl.loaded': '레이아웃을 불러왔습니다 (패널 {n}개).',
-  'gl.loadFailed': '이 파일은 스타텔리아 레이아웃이 아닙니다.',
+  'gl.loadFailed': '이 파일은 {localProductName} 레이아웃이 아닙니다.',
   'gl.rasterNote': '3D 표면은 래스터 이미지로 합성되고, 벡터 차트는 벡터로 남습니다.',
   'gl.vectorNote': '이 그림의 모든 패널이 벡터입니다.',
   'gl.panelRaster': '이 패널은 3D 표면이라 페이지 DPI의 래스터 이미지로 내보냅니다.',
@@ -4184,7 +4185,7 @@ const ko: Dict = {
   'cd.refColor': '색',
 
   /* ── 튜토리얼 시스템 · 샘플 라이브러리 · 도움말 센터 (WO-3E-11) ── */
-  'tut.learn': '스타텔리아 배우기',
+  'tut.learn': '{localProductName} 배우기',
   'tut.library': '튜토리얼',
   'tut.openLibrary': '튜토리얼 라이브러리 열기',
   'tut.panel': '튜토리얼',
@@ -4306,7 +4307,7 @@ const ko: Dict = {
   'tut.restarted': '튜토리얼을 다시 시작했습니다. 실습 프로젝트는 그대로입니다.',
   'tut.backupTitle': '먼저 프로젝트를 백업하십시오',
   'tut.backupSub': '브라우저가 프로젝트 사본을 보관하지 못해 실습을 시작하지 않았습니다.',
-  'tut.backupBody': '실습은 지금 화면의 내용을 바꿉니다. 브라우저 저장소가 차단되었거나 가득 차서 스타텔리아가 프로젝트를 대신 보관할 수 없습니다. 프로젝트 파일을 내려받은 뒤 그 백업을 손에 들고 실습을 시작하십시오.',
+  'tut.backupBody': '실습은 지금 화면의 내용을 바꿉니다. 브라우저 저장소가 차단되었거나 가득 차서 {localProductName}가 프로젝트를 대신 보관할 수 없습니다. 프로젝트 파일을 내려받은 뒤 그 백업을 손에 들고 실습을 시작하십시오.',
   'tut.backupDownload': '프로젝트 백업',
   'tut.backupDownloadNote': '지금 상태 그대로의 내 프로젝트 파일(.sigrun.json)입니다. 나중에 파일 ▸ 프로젝트 열기로 여십시오.',
   'tut.backupDownloadAction': '백업을 내려받고 실습 시작',
@@ -4343,7 +4344,7 @@ const ko: Dict = {
   'tut.useCurrentConfirm': '이 실습은 현재 프로젝트를 수정합니다. 계속할까요?',
   'tut.exitTitle': '실습 종료',
   'tut.exitSub': '실습 프로젝트를 어떻게 할지 고르십시오.',
-  'tut.savePracticeNote': '실습 프로젝트를 .sigrun.json으로 내려받습니다. 스타텔리아가 다시 읽어 검증합니다.',
+  'tut.savePracticeNote': '실습 프로젝트를 {projectExtension}으로 내려받습니다. {localProductName}가 다시 읽어 검증합니다.',
   'tut.exportPracticeNote': '프로젝트 파일과 현재 워크시트를 CSV로 내려받습니다.',
   'tut.exportPractice': '프로젝트 + CSV 내보내기',
   'tut.keepPractice': '실습을 나중을 위해 보관',
@@ -4435,8 +4436,11 @@ export const DICT: Record<Lang, Dict> = { en, ko };
 export function t(lang: Lang, key: string, vars?: Record<string, string | number>): string {
   const clean = key.startsWith('@') ? key.slice(1) : key;
   const raw = DICT[lang][clean] ?? DICT.en[clean] ?? clean;
-  if (!vars) return raw;
-  return raw.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
+  const brand = { productName: PRODUCT_SHORT_NAME, localProductName: PRODUCT.APP_NAME_LOCAL,
+    engineName: PRODUCT.ENGINE_NAME, engineVersion: PRODUCT.ENGINE_VERSION, ownerBrand: PRODUCT.BRAND_NAME,
+    projectExtension: PRODUCT.PROJECT_EXTENSION ?? '.sigrun.json' };
+  const values: Record<string, string | number> = { ...brand, ...vars };
+  return raw.replace(/\{(\w+)\}/g, (match, name: string) => (Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match));
 }
 
 /** Resolve a stored label: strings beginning with "@" are translation keys. */

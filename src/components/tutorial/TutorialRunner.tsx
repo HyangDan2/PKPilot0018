@@ -13,6 +13,7 @@ import { TutorialProgress as ProgressView } from './TutorialProgress';
 import { fitResponseLabel, TutorialStep } from './TutorialStep';
 import { findPreset } from '../../tutorials/presets';
 import { TutorialSummary } from './TutorialSummary';
+import { TutorialActionTooltip } from './TutorialActionTooltip';
 import { IconX } from '../Icons';
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -48,6 +49,7 @@ interface Props {
   onValidate: () => void;
   onSelectStep: (stepId: string) => void;
   modelReadiness?: ModelReadiness[] | null;
+  guideOutputId?: string;
   onOpenModelOutput?: (id: string) => void;
   onRestart: () => void;
   onReview: () => void;
@@ -92,6 +94,10 @@ export function TutorialRunner(props: Props) {
   if (collapsed) {
     return (
       <aside className="tutorial-dock collapsed" data-testid="tutorial-dock" aria-label={t(lang, 'tut.panel')}>
+        {phase === 'ACTIVE' && !completed && !reviewing && !busy && current.id === 'store-reduced' && (
+          <TutorialActionTooltip key={current.id} lang={lang} step={current}
+            ready={outcomes[current.id]?.status === 'pass'} fit={false} blocked={false} guideOutputId={props.guideOutputId} outsideOnly />
+        )}
         <button type="button" className="tut-collapsed-bar" onClick={onToggleCollapse} data-testid="tut-expand" aria-expanded={false}>
           <span className="tut-collapsed-label">{t(lang, 'tut.panel')}</span>
           <span>{tutorialText(lang, tutorial.titleKey)}</span>
@@ -106,6 +112,10 @@ export function TutorialRunner(props: Props) {
 
   return (
     <aside className="tutorial-dock" data-testid="tutorial-dock" aria-label={t(lang, 'tut.panel')}>
+      {phase === 'ACTIVE' && !completed && !reviewing && !busy && (
+        <TutorialActionTooltip key={current.id} lang={lang} step={current}
+          ready={outcomes[current.id]?.status === 'pass'} fit={Boolean(nextFit)} blocked={modelBlocked} guideOutputId={props.guideOutputId} />
+      )}
       <header className="tut-head">
         <div className="tut-head-text">
           <div className="mono-note">{t(lang, 'tut.dockKicker')}{tutorial.flagship ? ` · ${t(lang, 'tut.flagship')}` : ''}</div>

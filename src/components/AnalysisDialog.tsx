@@ -3,7 +3,7 @@ import type { Lang, Worksheet } from '../types';
 import { analysisTermCatalog, defaultValues, type AnalysisDef, type SlotDef } from '../lib/analyses';
 import { t } from '../lib/i18n';
 import { loadModelSettings, saveModelSettings } from '../lib/modelSettings';
-import { resolveModelSelection, type HierarchyMode } from '../lib/modelTerms';
+import { resolveModelSelection, termId, type HierarchyMode } from '../lib/modelTerms';
 import { IconPlus, IconX } from './Icons';
 import { ModelTermsDialog, type ModelChoice } from './ModelTermsDialog';
 
@@ -182,7 +182,8 @@ export function AnalysisDialog({ def, lang, sheet, initial, onClose, onRun, onVa
       return (
         <div key={slot.key} className="slot" data-testid="model-slot">
           <span className="slot-label">{t(lang, slot.label)}</span>
-          <div className="mono-note" style={{ fontSize: 11.5 }} data-testid="model-summary">
+          <div className="mono-note" style={{ fontSize: 11.5 }} data-testid="model-summary"
+            data-pooled-terms={resolvedModel?.pooled.map((term) => termId(term.factors)).join(';')}>
             {resolvedModel
               ? t(lang, 'model.summary', {
                 terms: resolvedModel.terms.length - resolvedModel.pooled.length,

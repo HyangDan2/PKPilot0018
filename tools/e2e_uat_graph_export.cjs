@@ -84,6 +84,17 @@ function pngMetric(bytes) {
     await click('gl-add-figure-label');
     const label = page.locator('[data-kind=figure-label]');
     assert.equal(await label.innerText(), '(a)');
+    const origin = await label.boundingBox();
+    assert.ok(origin && origin.width > 0);
+    assert.equal(await label.evaluate(node => getComputedStyle(node).userSelect), 'none');
+    await page.mouse.move(origin.x + 10, origin.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(origin.x + 40, origin.y + 25, { steps: 6 });
+    assert.equal(await page.evaluate(() => window.getSelection()?.toString() ?? ''), '');
+    await page.mouse.up();
+    const moved = await label.boundingBox();
+    assert.ok(moved && Math.abs(moved.x - origin.x) > 4, 'the label must still move on pointer drag');
+
     await page.keyboard.press('Delete');
     assert.equal(await label.count(), 0);
     await click('gl-undo');
@@ -92,6 +103,8 @@ function pngMetric(bytes) {
     await click('gl-properties-open');
     const input = get('gl-inspector').locator('input:not([type=number]):not([type=checkbox])').first();
     await input.fill('A');
+    assert.notEqual(await input.evaluate(node => getComputedStyle(node).userSelect), 'none');
+
     await input.press('End');
     await input.press('Backspace');
     assert.equal(await input.inputValue(), '');

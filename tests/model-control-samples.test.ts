@@ -5,6 +5,7 @@ import { findTutorial } from '../src/tutorials/registry';
 import { findPreset, resolvePreset } from '../src/tutorials/presets';
 import { validateStep } from '../src/tutorials/validationRegistry';
 import type { TutorialEvent, WorkspaceFacts } from '../src/tutorials/types';
+import type { StoredModel } from '../src/lib/modelStore';
 import type { Block } from '../src/types';
 
 function table(result: { blocks: Block[] }, title: string): (string | number)[][] {
@@ -130,6 +131,28 @@ describe('model-control practice samples (WO-3F-09)', () => {
     const outcome = validateStep({ kind: 'sample-loaded', sampleId: 'doe-unreplicated', columns: ['A', 'B', 'C', 'Y'] }, facts);
     expect(outcome.status).toBe('pass');
     expect(outcome.evidence?.sheetId).toBe(unreplicated.id);
+  });
+
+  it('does not accept an unpooled Y fit for the reduced-model step', () => {
+    const full = runPreset('preset-doeanalyze-pooled');
+    const reduced = runPreset('preset-doeanalyze-pooled', {
+      terms: ['A', 'B', 'C', 'A|B', 'A|C', 'B|C', 'A|B|C'],
+      pooled: ['B|C'],
+      hierarchy: 'unrestricted',
+    });
+    function stored(draft: NonNullable<typeof full.result.modelDraft>, id: string): StoredModel {
+      return { ...draft, id, name: id, createdAt: '2026-01-01', updatedAt: '2026-01-01',
+        source: { outputId: id, analysisId: 'doeanalyze' } };
+    }
+    const step = findTutorial('tutorial-doe-reduction-001')!.steps.find((item) => item.id === 'store-reduced')!;
+    const sample = reduced.sheet;
+    const facts: WorkspaceFacts = {
+      worksheets: [sample], activeSheetId: sample.id, figures: [], events: [], practice: null, outputs: [],
+      models: [stored(full.result.modelDraft!, 'full')],
+    };
+    expect(validateStep(step.validation!, facts).status).not.toBe('pass');
+    facts.models.push(stored(reduced.result.modelDraft!, 'reduced'));
+    expect(validateStep(step.validation!, facts).status).toBe('pass');
   });
 
   it('ships the ten-step reduction tutorial over the four samples', () => {

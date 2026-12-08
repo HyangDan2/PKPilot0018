@@ -7,6 +7,7 @@
    the values that are present.
    ───────────────────────────────────────────────────────────────────────── */
 
+import { PRODUCT_SHORT_NAME } from '../config/product';
 import readXlsxFile from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import type { ColType, Column, Worksheet } from '../types';
@@ -159,8 +160,8 @@ export async function writeXlsx(sheets: Worksheet[]): Promise<Blob> {
 
 /** File name for the exported workbook. */
 export function xlsxFileName(sheets: Worksheet[]): string {
-  const base = sheets.length === 1 ? sheets[0].name : 'Statelia-workbook';
-  return `${base.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Statelia'}.xlsx`;
+  const base = sheets.length === 1 ? sheets[0].name : PRODUCT_SHORT_NAME + '-workbook';
+  return `${base.replace(/[\\/:*?"<>|]+/g, '-').trim() || PRODUCT_SHORT_NAME}.xlsx`;
 }
 
 export const XLSX_ACCEPT = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

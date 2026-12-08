@@ -376,6 +376,11 @@ function valueMatches(expected: string | number | boolean, actual: unknown): boo
   return actual === expected;
 }
 
+export function modelHasPooledTerm(model: Pick<StoredModel, 'control'> | undefined, term: string): boolean {
+  const normalize = (value: string) => value.replace(/\s+/g, '').replace(/[×:]/g, '|');
+  return model?.control?.pooling.some((step) => step.estimable && normalize(step.term) === normalize(term)) ?? false;
+}
+
 function outputAnalysisId(output: OutputDoc): string {
   return output.meta?.analysisId ?? output.dialog?.analysisId ?? '';
 }
@@ -468,6 +473,12 @@ function evaluateRule(rule: ValidationRule, facts: WorkspaceFacts): ValidationOu
           en: `The analysis was run with a different parameter for “${slot?.[0] ?? 'slot'}”. Run it with the step's settings.`,
           ko: `“${slot?.[0] ?? '슬롯'}” 값이 다른 설정으로 분석했습니다. 단계의 설정으로 다시 실행하십시오.`,
         }, { slot: slot?.[0] ?? null, expected: slot?.[1] ?? null, actual: slot ? columnChecked[0]?.meta?.values?.[slot[0]] ?? null : null });
+      }
+      if (rule.pooledTerm && !paramChecked.some((output) => modelHasPooledTerm(output.model, rule.pooledTerm!))) {
+        return pending('analysis-pool-term', {
+          en: `Pool ${rule.pooledTerm} into error and rerun the factorial analysis.`,
+          ko: `${rule.pooledTerm} 항을 오차에 풀링한 뒤 요인설계 분석을 다시 실행하세요.`,
+        });
       }
       const withResult = paramChecked.filter(outputHasResult);
       if (!withResult.length) {
@@ -592,7 +603,8 @@ function evaluateRule(rule: ValidationRule, facts: WorkspaceFacts): ValidationOu
     case 'model-stored': {
       const wanted = rule.responses ?? [];
       // A model trained on a worksheet this project no longer has is stale (WO-TQA-12).
-      const live = facts.models.filter((model) => !model.training?.sheetId || facts.worksheets.some((sheet) => sheet.id === model.training?.sheetId));
+      const live = facts.models.filter((model) => (!model.training?.sheetId || facts.worksheets.some((sheet) => sheet.id === model.training?.sheetId))
+        && (!rule.pooledTerm || (model.source.outputId && modelHasPooledTerm(model, rule.pooledTerm))));
       const byResponse = new Map<string, StoredModel[]>();
       live.forEach((model) => {
         byResponse.set(model.response.name, [...(byResponse.get(model.response.name) ?? []), model]);

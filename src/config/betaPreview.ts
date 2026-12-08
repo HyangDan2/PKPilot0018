@@ -13,6 +13,6 @@ export function withBetaPreview(edition: ProductEdition, base?: string): Product
     BASE_PATH: BETA_BASE_PATH,
     CANONICAL_URL: BETA_URL,
     OG_IMAGE: `${BETA_URL}og-image.png`,
-    STORAGE_NAMESPACE: 'statelia.beta.',
+    STORAGE_NAMESPACE: edition.EXPORT_FILE_PREFIX + '.beta.',
   };
 }

@@ -2329,6 +2329,8 @@ body:has(.gl-modal) .toast-wrap .toast:not(:last-child) { display: none; }
 .gl-inspector h4 { margin: 0 0 8px; font-size: 12px; }
 .gl-tool-select { width: 100%; margin-bottom: 8px; }
 .gl-stage { overflow: auto; display: flex; padding: 16px; outline-offset: -2px; background: color-mix(in srgb, var(--border) 22%, var(--background)); }
+/* The canvas moves panels, never browser text/image selections. Inspectors stay selectable. */
+.gl-stage { -webkit-user-select: none; user-select: none; }
 .gl-stage .gl-page { margin: auto; }
 /* The page shows the figure, not the workspace widgets of each panel. */
 .gl-chart-body .chart-toolbar,
@@ -2571,3 +2573,30 @@ body:has(.gl-modal) .toast-wrap .toast:not(:last-child) { display: none; }
 /* Optional build-supplied edition marks; the public header is unchanged. */
 .brand-symbol { display: block; width: 30px; height: 30px; object-fit: contain; }
 .about-wordmark { display: block; width: min(190px, 45vw); max-height: 64px; object-fit: contain; }
+
+/* Tutorial coachmark: the underlying button stays clickable and keyboard focus
+   remains with the reader. It is absent outside active, expanded practice. */
+[data-tutorial-focus] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.tut-action-tooltip {
+  position: fixed;
+  z-index: 310;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 5px 18px rgba(11, 16, 32, .23);
+  padding: 5px 9px;
+  max-width: min(240px, calc(100vw - 16px));
+  width: max-content;
+  line-height: 1.35;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: normal;
+  transform: translateX(-50%);
+}
+.tut-action-tooltip[data-above="true"] { transform: translate(-50%, -100%); }

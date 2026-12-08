@@ -216,6 +216,8 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
   };
 
   const onPointerDownPanel = (event: React.PointerEvent, panel: LayoutPanel, handle?: string) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
     event.stopPropagation();
     stageRef.current?.focus({ preventScroll: true });
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
@@ -461,7 +463,7 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
           </section>
         </aside>
 
-        <div className="gl-stage" ref={stageRef} tabIndex={0} aria-label={t(lang, 'gl.title')} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
+        <div className="gl-stage" ref={stageRef} tabIndex={0} aria-label={t(lang, 'gl.title')} onDragStart={(event) => event.preventDefault()} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
           <div
             className="gl-page"
             data-testid="gl-canvas"
@@ -506,7 +508,7 @@ export function GraphLayoutEditor({ lang, outputs, initial, onClose, onSave, onT
                   )}
                   {panel.kind === 'image' && (
                     panel.href
-                      ? <img src={panel.href} alt={panel.name} style={{ width: '100%', height: '100%', objectFit: panel.maintainAspect ? 'contain' : 'fill' }} />
+                      ? <img src={panel.href} alt={panel.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: panel.maintainAspect ? 'contain' : 'fill' }} />
                       : <div className="gl-empty">{t(lang, 'gl.emptyImage')}</div>
                   )}
                   {(panel.kind === 'rectangle' || panel.kind === 'highlight') && (

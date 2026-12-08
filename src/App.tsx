@@ -1,3 +1,4 @@
+import { modelHasPooledTerm } from './tutorials/validationRegistry';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnalysisMeta, ChartSource, Column, Lang, OutputDoc, Settings, Theme, Worksheet } from './types';
 import type { LayoutDoc } from './lib/graphLayout';
@@ -3149,6 +3150,10 @@ export default function App() {
   };
 
   const activeTutorial = tutorialSession ? findTutorial(tutorialSession.tutorialId) : undefined;
+  const reducedTutorialOutputId = activeTutorial?.id === 'tutorial-doe-reduction-001'
+    ? [...outputs].reverse().find((output) => output.meta?.analysisId === 'doeanalyze'
+      && modelHasPooledTerm(output.model, 'B×C'))?.id
+    : undefined;
   const tutorialFinished = Boolean(activeTutorial && tutorialSession && !reviewingTutorial && isTutorialComplete(activeTutorial, tutorialSession));
   const tutorialSummaryData = activeTutorial && tutorialSession ? tutorialSummary(activeTutorial, tutorialSession, tutorialFacts()) : null;
 
@@ -4127,6 +4132,7 @@ export default function App() {
         <TutorialRunner
           lang={lang}
           tutorialId={tutorialSession.tutorialId}
+          guideOutputId={reducedTutorialOutputId}
           progress={tutorialSession}
           outcomes={tutorialOutcomes}
           summary={tutorialSummaryData}

@@ -106,6 +106,7 @@ export type ValidationRule =
     analysisId: string;
     minCount?: number;
     requireModel?: boolean;
+    pooledTerm?: string;
     /** Distinct fitted responses, optionally scoped to the loaded sample. */
     responses?: string[];
     sampleId?: string;
@@ -119,7 +120,7 @@ export type ValidationRule =
   }
   | { kind: 'analysis-outputs'; requirements: { analysisId: string; withChart?: ChartKind }[] }
   | { kind: 'column-created'; name: string; mean?: number; sd?: number; tolerance?: ComparisonTolerance }
-  | { kind: 'model-stored'; responses?: string[]; minCount?: number; minR2?: number; modelKind?: StoredModel['kind']; quadratic?: boolean }
+  | { kind: 'model-stored'; responses?: string[]; minCount?: number; minR2?: number; modelKind?: StoredModel['kind']; quadratic?: boolean; pooledTerm?: string }
   | { kind: 'chart'; chartKind: ChartKind; minCount?: number; responses?: string[]; requireFeasible?: boolean }
   | { kind: 'optimizer-run'; goals?: { response: string; goal: string }[]; minComposite?: number; statuses?: string[]; consistent?: boolean }
   | {
