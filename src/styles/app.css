@@ -866,6 +866,7 @@ a { color: inherit; }
   padding: 2px 3px;
   border-radius: 3px;
 }
+.ws-namehead input:not(:focus) { text-overflow: ellipsis; }
 .ws-namehead input:focus { background: var(--surface); box-shadow: var(--focus-ring); }
 .ws-namehead.ghost { background: var(--surface-2); }
 
@@ -895,6 +896,7 @@ a { color: inherit; }
   cursor: cell;
   background: var(--surface);
 }
+.ws-cell-content { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .ws-cell.sel { background: var(--accent-soft); box-shadow: none; }
 .ws-cell.sel.active { box-shadow: inset 0 0 0 2px var(--accent); }
 .ws-cell.cut { box-shadow: inset 0 0 0 1px var(--danger); }
@@ -1014,6 +1016,9 @@ a { color: inherit; }
   color: var(--text-secondary);
   white-space: nowrap;
 }
+.ws-tab { flex: 0 0 auto; max-width: 200px; }
+.ws-tab-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ws-tab .x { flex: 0 0 auto; }
 .ws-tab:hover { color: var(--text); background: var(--surface); }
 .ws-tab.current { background: var(--surface); border-color: var(--border); color: var(--accent-text); font-weight: 600; }
 .ws-tab .x { font-size: 13px; line-height: 1; color: var(--text-secondary); padding: 0 1px; border-radius: 3px; }
@@ -2482,6 +2487,8 @@ body:has(.gl-modal) .toast-wrap .toast:not(:last-child) { display: none; }
 .tut-hint { font-size: 11.5px; }
 .tut-hint p { margin: 4px 0 0; color: var(--text-secondary); line-height: 1.5; }
 .tut-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tut-paired-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.tut-paired-actions .btn { min-width: 0; min-height: 34px; white-space: normal; text-align: left; }
 .tut-status { display: flex; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); font-size: 11.5px; line-height: 1.5; }
 .tut-status.toned-pass { border-color: var(--ok); }
 .tut-status.toned-fail { border-color: var(--danger, #b3261e); }
@@ -2513,15 +2520,32 @@ body:has(.gl-modal) .toast-wrap .toast:not(:last-child) { display: none; }
 .tut-summary-opt { display: flex; flex-direction: column; gap: 4px; }
 .tut-summary-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tut-disclaimer { padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); }
-.tut-list .tut-card { border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tutorial-library-modal .tutorial-body { flex: 1 1 auto; }
+.tutorial-library-modal .tutorial-body .library-list { min-width: 0; max-height: none; overflow: visible; border-bottom: 0; }
+.tutorial-library-modal .library-search { min-width: 0; margin-bottom: 4px; }
+.tutorial-library-modal .tut-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 12px; }
+.tutorial-library-modal .tut-list > li { min-width: 0; display: flex; }
+.tutorial-library-modal .tut-list > .library-empty { grid-column: 1 / -1; }
+.tut-list .tut-card { border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 12px; display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 7px; overflow-wrap: anywhere; }
 .tut-list .tut-card.current { border-color: var(--accent); }
-.tut-card-head { display: flex; align-items: center; gap: 6px; }
+.tut-card-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; }
 .tut-card-head h4 { margin: 0; font-size: 12.5px; }
 .tut-card-desc { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
 .tut-card-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.04em; color: var(--text-secondary); }
 .tut-card-objectives { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.45; }
 .tut-card-samples { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-.tut-card-actions { display: flex; gap: 6px; }
+.tut-card-details { font-size: 11px; color: var(--text-secondary); }
+.tut-card-details summary { cursor: pointer; }
+.tut-card-details[open] .tut-card-objectives { margin-top: 5px; }
+.tut-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 3px; }
+.tut-card-actions .btn { min-height: 34px; white-space: normal; }
+
+@media (max-width: 680px) {
+  .tutorial-library-modal .tutorial-body .library-list { padding: 10px; }
+  .tutorial-library-modal .tut-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .tutorial-library-modal .modal-head, .tutorial-library-modal .modal-foot { padding: 10px 12px; }
+  .tutorial-library-modal .modal-foot .hint { min-width: 0; }
+}
 .tut-start-desc { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; }
 .tut-start-option { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 .tut-start-option h4 { margin: 0; font-size: 12.5px; }

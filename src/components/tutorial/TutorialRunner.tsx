@@ -85,6 +85,16 @@ export function TutorialRunner(props: Props) {
   const nextPreset = nextFit && [current.action.presetId, ...(current.action.presetIds ?? [])]
     .map((id) => id ? findPreset(id) : undefined)
     .find((preset) => preset?.slots.response?.columns?.[0] === nextFit.response);
+  const missingOutputs = outcomes[current.id]?.evidence?.missing;
+  const nextAnalysisPreset = current.validation?.kind === 'analysis-outputs' && Array.isArray(missingOutputs)
+    ? [current.action.presetId, ...(current.action.presetIds ?? [])]
+      .map((id) => id ? findPreset(id) : undefined)
+      .find((preset) => preset && missingOutputs.some((output) => typeof output === 'string'
+        && output.split(':', 1)[0] === preset.analysisId))
+    : undefined;
+  const nextAnalysisPresetId = nextAnalysisPreset?.id;
+  const nextActionTarget = nextAnalysisPresetId && nextAnalysisPresetId !== current.action.presetId
+    ? `tut-preset-${nextAnalysisPresetId}` : undefined;
   const readiness = (current.validation?.kind === 'model-stored' || current.action.action === 'open-optimizer') ? props.modelReadiness : null;
   const fitStep = tutorial.steps.find((step) => step.validation?.kind === 'analysis-output' && step.validation.requireModel);
   const modelBlocked = Boolean(readiness?.some((row) => !row.modelId));
@@ -114,7 +124,8 @@ export function TutorialRunner(props: Props) {
     <aside className="tutorial-dock" data-testid="tutorial-dock" aria-label={t(lang, 'tut.panel')}>
       {phase === 'ACTIVE' && !completed && !reviewing && !busy && (
         <TutorialActionTooltip key={current.id} lang={lang} step={current}
-          ready={outcomes[current.id]?.status === 'pass'} fit={Boolean(nextFit)} blocked={modelBlocked} guideOutputId={props.guideOutputId} />
+          ready={outcomes[current.id]?.status === 'pass'} fit={Boolean(nextFit)} blocked={modelBlocked}
+          guideOutputId={props.guideOutputId} actionTargetId={nextActionTarget} />
       )}
       <header className="tut-head">
         <div className="tut-head-text">
@@ -180,6 +191,7 @@ export function TutorialRunner(props: Props) {
             outcome={outcomes[current.id]}
             busy={busy}
             fitResponses={fitResponses}
+            nextAnalysisPresetId={nextAnalysisPresetId}
             modelReadiness={readiness}
             onOpenModelOutput={props.onOpenModelOutput}
             onGoToFit={fitStep ? () => onSelectStep(fitStep.id) : undefined}

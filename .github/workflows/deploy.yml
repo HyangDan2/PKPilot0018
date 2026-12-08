@@ -72,6 +72,8 @@ jobs:
       - name: Tutorial action guidance and graph canvas drag
         run: |
           node tools/e2e_tutorial_tooltips.cjs
+          node tools/e2e_optics_tutorial.cjs
+          node tools/e2e_uat_clipboard.cjs
           node tools/e2e_uat_graph_export.cjs
         env:
           CHROME_PATH: /usr/bin/google-chrome

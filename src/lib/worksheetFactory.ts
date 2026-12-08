@@ -25,8 +25,8 @@ export function makeWorksheet(name: string, columns: Omit<Column, 'id'>[]): Work
 
 export function emptyWorksheet(index = 1): Worksheet {
   return makeWorksheet(`Worksheet ${index}`, [
-    { name: '', type: 'numeric', values: new Array(30).fill(null) },
-    { name: '', type: 'numeric', values: new Array(30).fill(null) },
-    { name: '', type: 'numeric', values: new Array(30).fill(null) },
+    { name: '', type: 'numeric', inferType: true, values: new Array(30).fill(null) },
+    { name: '', type: 'numeric', inferType: true, values: new Array(30).fill(null) },
+    { name: '', type: 'numeric', inferType: true, values: new Array(30).fill(null) },
   ]);
 }

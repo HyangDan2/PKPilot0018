@@ -35,6 +35,8 @@ export interface Column {
   id: string;
   name: string;
   type: ColType;
+  /** Empty, newly created columns infer their type on first input. */
+  inferType?: boolean;
   values: (number | string | null)[];
   /** Optional note shown on the column header (Minitab's column description). */
   description?: string;

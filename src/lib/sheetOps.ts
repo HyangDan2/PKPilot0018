@@ -55,12 +55,13 @@ export function deleteRows(ws: Worksheet, from: number, to: number): Worksheet {
 
 /* ── columns ───────────────────────────────────────────────────────────── */
 
-export function makeColumn(ws: Worksheet, type: ColType = 'numeric', rows = valueRowCount(ws), name = ''): Column {
+export function makeColumn(ws: Worksheet, type: ColType | undefined = undefined, rows = valueRowCount(ws), name = ''): Column {
   const id = newColumnId(ws);
   return {
     id,
     name,
-    type,
+    type: type ?? 'numeric',
+    ...(type === undefined ? { inferType: true } : {}),
     values: Array.from({ length: Math.max(0, rows) }, () => null),
   };
 }
@@ -72,7 +73,7 @@ function withColumnSequence(ws: Worksheet, columns: Column[]): Worksheet {
 
 export interface ColumnInsertResult { sheet: Worksheet; index: number; column: Column }
 
-export function insertColumn(ws: Worksheet, at: number, type: ColType = 'numeric'): ColumnInsertResult {
+export function insertColumn(ws: Worksheet, at: number, type?: ColType): ColumnInsertResult {
   const index = Math.max(0, Math.min(ws.columns.length, Math.trunc(at)));
   const column = makeColumn(ws, type, valueRowCount(ws));
   const columns = ws.columns.slice();
@@ -166,8 +167,39 @@ export function coerceColumn(values: CellValue[], type: ColType): CellValue[] {
 
 export function setColumnType(ws: Worksheet, index: number, type: ColType): Worksheet {
   const column = ws.columns[index];
-  if (!column || column.type === type) return ws;
-  return withColumns(ws, ws.columns.map((c, i) => (i === index ? { ...c, type, values: coerceColumn(c.values, type) } : c)));
+  if (!column || (column.type === type && !column.inferType)) return ws;
+  return withColumns(ws, ws.columns.map((c, i) => (i === index
+    ? { ...c, type, inferType: false, values: c.type === type ? c.values : coerceColumn(c.values, type) } : c)));
+}
+
+/** Guess only unambiguous year-first dates. Do not guess the order of locale dates. */
+export function parseWorksheetDate(raw: string): string | null {
+  const m = /^(\d{4})\s*([-/.])\s*(\d{1,2})\s*\2\s*(\d{1,2})\.?$/.exec(raw.trim());
+  if (!m) return null;
+  const iso = `${m[1]}-${m[3].padStart(2, '0')}-${m[4].padStart(2, '0')}`;
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+/** Apply initial inference per column; populated, imported, and explicitly typed columns never switch. */
+export function inputColumnType(column: Column, values: string[]): ColType {
+  if (!column.inferType || column.values.some((value) => value !== null && value !== undefined && value !== '')) return column.type;
+  const present = values.map((v) => v.trim()).filter(Boolean);
+  if (!present.length) return column.type;
+  if (present.every((v) => parseWorksheetDate(v) !== null)) return 'date';
+  if (present.every((v) => {
+    const number = parseNumberCell(v);
+    return number !== null && !/^[+-]?0\d/.test(v)
+      && (!/^[+-]?\d+$/.test(v.replace(/,/g, '')) || Number.isSafeInteger(number));
+  })) return 'numeric';
+  return 'text';
+}
+
+export function worksheetInputValue(raw: string, type: ColType): CellValue {
+  if (!raw.trim()) return null;
+  if (type === 'numeric') return parseNumberCell(raw) ?? raw;
+  if (type === 'date') return parseWorksheetDate(raw) ?? raw;
+  return raw;
 }
 
 export function setColumnName(ws: Worksheet, index: number, name: string): Worksheet {

@@ -49,7 +49,7 @@ export function TutorialLibrary({ lang, progressMap, activeTutorialId, starting 
 
   return (
     <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="modal wide library-modal" role="dialog" aria-modal="true" aria-label={t(lang, 'tut.library')} data-testid="tutorial-library">
+      <div className="modal wide library-modal tutorial-library-modal" role="dialog" aria-modal="true" aria-label={t(lang, 'tut.library')} data-testid="tutorial-library">
         <div className="modal-head">
           <div>
             <h3>{t(lang, 'tut.library')}</h3>
@@ -123,20 +123,23 @@ export function TutorialLibrary({ lang, progressMap, activeTutorialId, starting 
                         <span>{tutorial.steps.length} {t(lang, 'tut.steps')}</span>
                         {progress && <span>{percent}%</span>}
                       </div>
-                      <ul className="tut-card-objectives">
-                        {tutorial.objectiveKeys.slice(0, 2).map((key) => <li key={key}>{tutorialText(lang, key)}</li>)}
-                      </ul>
-                      <div className="tut-card-samples">
-                        {tutorial.sampleIds.map((sampleId) => {
-                          const sample = findSample(sampleId);
-                          if (!sample) return null;
-                          return (
-                            <button key={sampleId} type="button" className="link-btn" onClick={() => onOpenSample(sampleId)}>
-                              {lt(lang, sample.title)}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <details className="tut-card-details">
+                        <summary>{lang === 'ko' ? '학습 목표와 샘플' : 'Objectives and samples'}</summary>
+                        <ul className="tut-card-objectives">
+                          {tutorial.objectiveKeys.slice(0, 2).map((key) => <li key={key}>{tutorialText(lang, key)}</li>)}
+                        </ul>
+                        <div className="tut-card-samples">
+                          {tutorial.sampleIds.map((sampleId) => {
+                            const sample = findSample(sampleId);
+                            if (!sample) return null;
+                            return (
+                              <button key={sampleId} type="button" className="link-btn" onClick={() => onOpenSample(sampleId)}>
+                                {lt(lang, sample.title)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </details>
                       <div className="tut-card-actions">
                         {active ? (
                           <span className="badge ok">{t(lang, 'tut.running')}</span>

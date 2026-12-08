@@ -426,6 +426,7 @@ export function WorksheetGrid({
                   value={col.name}
                   placeholder={col.id}
                   aria-label={`${col.id} name`}
+                  title={col.name}
                   onMouseDown={(event) => event.stopPropagation()}
                   onChange={(event) => onRenameColumn(index, event.target.value)}
                   onPaste={(event) => {
@@ -514,7 +515,7 @@ export function WorksheetGrid({
                           data-testid="cell-editor"
                         />
                       ) : (
-                        cellText(value)
+                        <span className="ws-cell-content">{cellText(value)}</span>
                       )}
                     </td>
                   );

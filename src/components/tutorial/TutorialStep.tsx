@@ -25,6 +25,7 @@ interface Props {
   outcome?: ValidationOutcome;
   busy: boolean;
   fitResponses?: { response: string; done: boolean }[];
+  nextAnalysisPresetId?: string;
   modelReadiness?: ModelReadiness[] | null;
   onOpenModelOutput?: (id: string) => void;
   onGoToFit?: () => void;
@@ -51,7 +52,7 @@ export function fitResponseLabel(lang: Lang, response: string): string {
 }
 
 export function TutorialStep({
-  lang, step, index, total, outcome, busy, fitResponses, modelReadiness, onOpenModelOutput, onGoToFit,
+  lang, step, index, total, outcome, busy, fitResponses, nextAnalysisPresetId, modelReadiness, onOpenModelOutput, onGoToFit,
   onAction, onHelp, onManual, onSkip, onReopen, onValidate,
 }: Props) {
   const [hintOpen, setHintOpen] = useState(false);
@@ -65,6 +66,9 @@ export function TutorialStep({
   const modelBlocked = Boolean(modelReadiness && readyCount < modelReadiness.length);
   const fitCount = fitResponses?.filter((row) => row.done).length ?? 0;
   const extraPresets = (action.presetIds ?? []).map((id) => findPreset(id)).filter((preset): preset is NonNullable<typeof preset> => Boolean(preset));
+  const pairedActions = step.validation?.kind === 'analysis-outputs' && extraPresets.length > 0 && action.analysisId;
+  const presetToRun = nextAnalysisPresetId ?? action.presetId;
+  const analysisTitle = (id: string) => t(lang, `an.${id}`);
   const helpDoc = step.helpId ? findHelp(step.helpId) : undefined;
 
   return (
@@ -78,6 +82,26 @@ export function TutorialStep({
 
       <h3 className="tut-step-title" data-testid="tutorial-step-title">{tutorialText(lang, step.titleKey)}</h3>
       <p className="tut-instruction">{tutorialText(lang, step.instructionKey)}</p>
+
+      {pairedActions && (
+        <div className="tut-paired-actions" data-testid="tut-paired-actions">
+          {[
+            { spec: action, testId: `tut-action-${action.action}`, label: analysisTitle(pairedActions) },
+            ...extraPresets.map((preset) => ({
+              spec: { action: 'open-analysis' as const, analysisId: preset.analysisId, presetId: preset.id },
+              testId: `tut-preset-${preset.id}`,
+              label: `${analysisTitle(preset.analysisId)} · ${fitResponseLabel(lang, presetShortLabel(preset))}`,
+            })),
+          ].sort((a, b) => Number(b.spec.presetId === presetToRun) - Number(a.spec.presetId === presetToRun))
+            .map(({ spec, testId, label }) => (
+              <button key={testId} type="button" disabled={busy} data-testid={testId}
+                className={spec.presetId === presetToRun ? 'btn primary' : 'btn'}
+                onClick={() => onAction(spec)}>
+                {label}
+              </button>
+            ))}
+        </div>
+      )}
 
       {!fitResponses && <div className="tut-expected">
         <span className="tut-label">{t(lang, 'tut.expected')}</span>
@@ -126,7 +150,7 @@ export function TutorialStep({
       )}
 
       {!fitResponses && <div className="tut-actions">
-        <button
+        {!pairedActions && <button
           type="button"
           className="btn primary"
           disabled={busy || (action.action === 'open-optimizer' && modelBlocked)}
@@ -134,8 +158,8 @@ export function TutorialStep({
           data-testid={`tut-action-${action.action}`}
         >
           {t(lang, definition?.labelKey ?? 'tut.action.validate-result')}
-        </button>
-        {extraPresets.map((preset) => (
+        </button>}
+        {!pairedActions && extraPresets.map((preset) => (
           <button
             key={preset.id}
             type="button"

@@ -5,7 +5,7 @@ import type { TutorialStep } from '../../tutorials/types';
 
 interface Props {
   lang: Lang; step: TutorialStep; ready: boolean; fit: boolean; blocked: boolean;
-  guideOutputId?: string; outsideOnly?: boolean;
+  guideOutputId?: string; outsideOnly?: boolean; actionTargetId?: string;
 }
 interface Anchor {
   node: HTMLElement;
@@ -37,7 +37,7 @@ function anchorAt(node: HTMLElement | null): Anchor | null {
 }
 
 /** Practice-only coachmark. It never automates a click or takes keyboard focus. */
-export function TutorialActionTooltip({ lang, step, ready, fit, blocked, guideOutputId, outsideOnly }: Props) {
+export function TutorialActionTooltip({ lang, step, ready, fit, blocked, guideOutputId, outsideOnly, actionTargetId }: Props) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export function TutorialActionTooltip({ lang, step, ready, fit, blocked, guideOu
       if (ready) return testId('tut-next', dock);
       if (blocked) return testId('tut-recover-model', dock);
       if (step.completion === 'manual' && action === 'validate-result') return testId('tut-manual-complete', dock);
-      return testId(fit ? 'tut-action-open-analysis' : `tut-action-${action}`, dock);
+      return testId(actionTargetId ?? (fit ? 'tut-action-open-analysis' : `tut-action-${action}`), dock);
     };
 
     const measure = () => {
@@ -160,7 +160,7 @@ export function TutorialActionTooltip({ lang, step, ready, fit, blocked, guideOu
       window.removeEventListener('resize', schedule);
       window.cancelAnimationFrame(raf);
     };
-  }, [step, ready, fit, blocked, guideOutputId, outsideOnly]);
+  }, [step, ready, fit, blocked, guideOutputId, outsideOnly, actionTargetId]);
 
   useEffect(() => {
     const target = anchor?.node;

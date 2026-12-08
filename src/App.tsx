@@ -186,6 +186,9 @@ import {
   replaceOne as replaceOneInSheet,
   setColumnDescription as setColumnDescriptionAt,
   setColumnType as setColumnTypeAt,
+  inputColumnType,
+  parseWorksheetDate,
+  worksheetInputValue,
   sortByColumn,
   findMatches,
   type FindMatch,
@@ -726,16 +729,14 @@ export default function App() {
   const editCell = (row: number, col: number, raw: string) => {
     const column = sheet.columns[col];
     if (!column) return;
-    const trimmed = raw.trim();
-    const numeric = column.type === 'numeric' ? parseNumberCell(trimmed) : null;
-    const value: number | string | null = trimmed === '' ? null : numeric !== null ? numeric : raw;
     mutateActiveSheet((ws) => ({
       ...ws,
       columns: ws.columns.map((c, index) => {
         if (index !== col) return c;
         const values = pad(c.values, row + 1);
-        values[row] = value;
-        return { ...c, values };
+        const type = inputColumnType(c, [raw]);
+        values[row] = worksheetInputValue(raw, type);
+        return { ...c, type, values, ...(c.inferType && raw.trim() ? { inferType: false } : {}) };
       }),
     }));
   };
@@ -855,11 +856,11 @@ export default function App() {
     if (!explicitHeader && !cutting && row === 0 && rawRows.length >= 2) {
       const firstRow = rawRows[0];
       const firstNonEmpty = firstRow.map((c) => c.trim()).filter(Boolean);
-      const firstAllText = firstNonEmpty.length > 0 && firstNonEmpty.every((v) => parseNumberCell(v) === null);
-      const bodyHasNumbers = rawRows.slice(1).some((r) => r.some((v) => parseNumberCell(v.trim()) !== null));
+      const firstAllText = firstNonEmpty.length > 0 && firstNonEmpty.every((v) => parseNumberCell(v) === null && parseWorksheetDate(v) === null);
+      const bodyHasTypedValue = rawRows.slice(1).some((r) => r.some((v) => parseNumberCell(v) !== null || parseWorksheetDate(v) !== null));
       const targetsEmpty = Array.from({ length: width }, (_, i) => sheet.columns[col + i])
         .every((existing) => !existing || (!existing.name.trim() && existing.values.every((v) => v === null || v === '')));
-      if (firstAllText && bodyHasNumbers && targetsEmpty) {
+      if (firstAllText && bodyHasTypedValue && targetsEmpty) {
         useFirstAsHeader = true;
       }
     }
@@ -872,10 +873,15 @@ export default function App() {
       const columns = ws.columns.map((c) => ({ ...c, values: [...c.values] }));
       const needed = col + width - columns.length;
       for (let i = 0; i < needed; i += 1) {
-        const nextIndex = columns.length - col;
-        const probe = dataRows.map((r) => (r[nextIndex] ?? '').trim()).filter((v) => v !== '');
-        const numeric = probe.length === 0 || probe.every((v) => parseNumberCell(v) !== null);
-        columns.push({ id: newColumnId({ ...ws, columns }), name: '', type: numeric ? 'numeric' : 'text', values: [] });
+        columns.push({ id: newColumnId({ ...ws, columns }), name: '', type: 'numeric', values: [], inferType: true });
+      }
+      // Infer against the pre-paste sheet, not the cleared source of an overlapping cut.
+      for (let c = 0; c < width; c += 1) {
+        const target = columns[col + c];
+        if (!target) continue;
+        const inputs = dataRows.map((r) => r[c] ?? '');
+        target.type = inputColumnType(target, inputs);
+        if (target.inferType && inputs.some((value) => value.trim())) target.inferType = false;
       }
       if (cutting) {
         for (const r of cutting.ranges) {
@@ -894,30 +900,13 @@ export default function App() {
           if (target && trimmed) target.name = trimmed;
         });
       }
-      // If an existing empty column receives purely non-numeric text from Excel, switch its type to text.
-      for (let c = 0; c < width; c += 1) {
-        const target = columns[col + c];
-        if (!target || target.type === 'text') continue;
-        const wasEmpty = target.values.every((v) => v === null || v === '');
-        if (!wasEmpty) continue;
-        const probe = dataRows.map((r) => (r[c] ?? '').trim()).filter((v) => v !== '');
-        if (probe.length > 0 && probe.every((v) => parseNumberCell(v) === null)) {
-          target.type = 'text';
-        }
-      }
       const targetRows = startRow + dataRows.length;
       columns.forEach((c) => { c.values = pad(c.values, targetRows); });
       dataRows.forEach((cells, r) => {
         cells.forEach((cell, c) => {
           const target = columns[col + c];
           if (!target) return;
-          const trimmed = cell.trim();
-          if (trimmed === '') {
-            target.values[startRow + r] = null;
-            return;
-          }
-          const numeric = target.type === 'text' ? null : parseNumberCell(trimmed);
-          target.values[startRow + r] = numeric !== null ? numeric : cell;
+          target.values[startRow + r] = worksheetInputValue(cell, target.type);
         });
       });
       return { ...ws, columns, columnSeq: columnSequence({ ...ws, columns }) };
@@ -3592,9 +3581,10 @@ export default function App() {
               setSel(createSelection({ row: 0, col: 0 }));
               setCtx({ x: event.clientX, y: event.clientY, target: { kind: 'empty', cell: { row: 0, col: 0 } }, sheetId: ws.id });
             }}
+            title={ws.name}
             data-testid={`sheet-tab-${ws.id}`}
           >
-            {ws.name}
+            <span className="ws-tab-name">{ws.name}</span>
             {worksheets.length > 1 && (
               <span
                 className="x"
