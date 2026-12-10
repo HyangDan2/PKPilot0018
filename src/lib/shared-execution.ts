@@ -1212,6 +1212,50 @@ function execGlm(sheet: Worksheet, values: Record<string, unknown>): RawAnalysis
       }
     });
   }
+  // F6 (RQ01 §4, fitted-rows check): the check above counts levels
+  // over the whole column, so a factor that is multi-level overall
+  // but single-level on the rows actually fitted slips through —
+  // e.g. every row where the factor takes its second level has a
+  // missing response, so `fitGlm` (via `buildDesign` in glm.ts,
+  // which drops any row with a missing response or a missing used
+  // factor value) fits the factor as a constant and can return a
+  // plausible-looking r2. The engine already computes categorical
+  // levels from complete-case rows only; mirror that row set here:
+  // a row is fitted when the response is a finite number and every
+  // USED factor has a usable value on that row. Only when at least
+  // two rows are fitted is the check meaningful — with fewer, the
+  // existing path throws `glm.noData` → `res.groupTooSmall`, and
+  // that code is preserved. Same error code / field / details shape
+  // as the whole-column check; `levels` here are the fitted-row
+  // levels. No formula or fit changes: this only refuses an input
+  // the fit cannot use.
+  {
+    const usedFactorNames = new Set(selection.terms.flatMap((term) => term.factors));
+    const usedFactors = factors.filter((factor) => usedFactorNames.has(factor.name));
+    const fittedRows: number[] = [];
+    for (let r = 0; r < yValues.length; r += 1) {
+      const y = yValues[r];
+      if (typeof y !== 'number' || !Number.isFinite(y)) continue;
+      let ok = true;
+      usedFactors.forEach((factor) => {
+        const v = factor.values[r];
+        if (factor.kind === 'numeric') {
+          if (typeof v === 'number' ? !Number.isFinite(v) : !(typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)))) ok = false;
+        } else if (v === null || v === undefined || v === '') ok = false;
+      });
+      if (ok) fittedRows.push(r);
+    }
+    if (fittedRows.length >= 2) {
+      usedFactors.forEach((factor) => {
+        const levels = [...new Set(fittedRows.map((r) => factor.values[r]).filter((v) => v !== null && v !== undefined && v !== '').map((v) => String(v)))];
+        if (levels.length <= 1) {
+          throw new SharedExecutionError('glm.singleLevelFactor',
+            `Factor '${factor.name}' has only ${levels.length === 0 ? 'no' : 'one'} level on the fitted rows, so it cannot explain any variation.`,
+            { field: 'factors', details: { factor: factor.name, levels } });
+        }
+      });
+    }
+  }
   let pooling: PoolingResult;
   let glm: GlmResult;
   try {

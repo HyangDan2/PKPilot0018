@@ -41,8 +41,14 @@ import {
   ENGINE_PACKAGE_VERSION,
   ENGINE_SOURCE_REVISION,
   ENGINE_VERSION,
+  SOURCE_REVISION_STAMPED,
+  isValidSourceRevision,
 } from './version';
-export { API_CONTRACT_VERSION, ENGINE_BASELINE_COMMIT, ENGINE_NAME, ENGINE_PACKAGE_VERSION, ENGINE_SOURCE_REVISION, ENGINE_VERSION } from './version';
+export {
+  API_CONTRACT_VERSION, ENGINE_BASELINE_COMMIT, ENGINE_NAME, ENGINE_PACKAGE_VERSION,
+  ENGINE_SOURCE_REVISION, ENGINE_VERSION, SOURCE_REVISION_STAMPED,
+  assertStampedSourceRevision, isValidSourceRevision,
+} from './version';
 import {
   AUDITED_15_ENGINES,
   SUPPORTED_ANALYSIS_IDS,
@@ -67,7 +73,24 @@ import {
  *  (the Phase C Issue 1 discrepancy — API '1.0.1' vs App.tsx
  *  'sigrun-1.2' — is closed by FIX-03; see
  *  VERSION_IDENTITY_CONTRACT.md). `ENGINE_SOURCE_REVISION` is the
- *  build-stamped source SHA (baseline commit when unstamped).
+ *  build-stamped source SHA, or `'unstamped'` when the build carries
+ *  no valid stamp (RQ01 §5: it is NEVER the baseline commit any more
+ *  — baseline and build SHA are separate fields).
+ *
+ *  SHA CONSISTENCY (RQ01 §5): the same revision must appear in three
+ *  places, and `checkEngineInfoConsistency` below verifies it:
+ *  · `getEngineInfo().engineSourceRevision` (and its alias
+ *    `engineBuild`, which must always equal it),
+ *  · the Package Manifest `dist/source-revision.json`
+ *    field `engineSourceRevision`,
+ *  · the Release Manifest field `engineSourceRevision`.
+ *  All three must be the identical string: either the same valid
+ *  40-hex SHA (stamped release build) or `'unstamped'` (never a
+ *  release). `baselineCommit` must equal `ENGINE_BASELINE_COMMIT`
+ *  in all three and must never equal `engineSourceRevision` on a
+ *  stamped build. A release build additionally requires
+ *  `sourceRevisionStamped === true`; see
+ *  `assertStampedSourceRevision` in `version.ts`.
  *
  *  UNITS (HF01 Issue 16, docs only — no numeric change):
  *  `confidence` is PERCENT (registry slot 50–99.99, default 95) on
@@ -85,6 +108,10 @@ export interface EngineInfo {
   baselineCommit: string;
   engineBuild: string;
   engineSourceRevision: string;
+  /** True exactly when `engineSourceRevision` is a valid stamped SHA.
+   *  False means the build is unstamped (`engineSourceRevision ===
+   *  'unstamped'`) and must never be shipped as a release. */
+  sourceRevisionStamped: boolean;
   analysesCount: number;
   supportedCount: number;
 }
@@ -99,9 +126,76 @@ export function getEngineInfo(): EngineInfo {
     baselineCommit: ENGINE_BASELINE_COMMIT,
     engineBuild: ENGINE_SOURCE_REVISION,
     engineSourceRevision: ENGINE_SOURCE_REVISION,
+    sourceRevisionStamped: SOURCE_REVISION_STAMPED,
     analysesCount: ANALYSIS_REGISTRY.length,
     supportedCount: SUPPORTED_ANALYSIS_IDS.length,
   };
+}
+
+/**
+ * SHA consistency check (RQ01 §5). Verifies the revision fields of
+ * one `EngineInfo` against each other and against the decided version
+ * scheme, and verifies a Package Manifest / Release Manifest revision
+ * record when one is supplied (the record's `engineSourceRevision`,
+ * `baselineCommit`, `packageVersion`, `engineVersion` and
+ * `apiContractVersion` must all match this `EngineInfo` exactly).
+ * Returns the list of mismatches; an empty list means consistent.
+ * This is the check the release manifest verifier
+ * (`scripts/verify-source-revision.mjs`) runs over the built
+ * artifact, the Package Manifest (`dist/source-revision.json`) and
+ * the Release Manifest — the three must agree field for field.
+ */
+export function checkEngineInfoConsistency(
+  info: EngineInfo,
+  manifest?: {
+    engineSourceRevision?: unknown;
+    baselineCommit?: unknown;
+    packageVersion?: unknown;
+    engineVersion?: unknown;
+    apiContractVersion?: unknown;
+  },
+): string[] {
+  const problems: string[] = [];
+  if (info.engineBuild !== info.engineSourceRevision) {
+    problems.push(`engineBuild (${info.engineBuild}) !== engineSourceRevision (${info.engineSourceRevision})`);
+  }
+  if (info.engineVersion !== ENGINE_VERSION) problems.push(`engineVersion (${info.engineVersion}) !== ${ENGINE_VERSION}`);
+  if (info.packageVersion !== ENGINE_PACKAGE_VERSION) problems.push(`packageVersion (${info.packageVersion}) !== ${ENGINE_PACKAGE_VERSION}`);
+  if (info.apiContractVersion !== API_CONTRACT_VERSION) problems.push(`apiContractVersion (${info.apiContractVersion}) !== ${API_CONTRACT_VERSION}`);
+  if (info.schemaVersion !== API_CONTRACT_VERSION) problems.push(`schemaVersion (${info.schemaVersion}) !== ${API_CONTRACT_VERSION}`);
+  if (info.baselineCommit !== ENGINE_BASELINE_COMMIT) problems.push(`baselineCommit (${info.baselineCommit}) !== ${ENGINE_BASELINE_COMMIT}`);
+  if (!isValidSourceRevision(info.baselineCommit)) problems.push(`baselineCommit (${info.baselineCommit}) is not a valid 40-hex SHA`);
+  if (info.sourceRevisionStamped !== isValidSourceRevision(info.engineSourceRevision)) {
+    problems.push(`sourceRevisionStamped (${info.sourceRevisionStamped}) disagrees with engineSourceRevision (${info.engineSourceRevision})`);
+  }
+  if (info.sourceRevisionStamped) {
+    if (info.engineSourceRevision === info.baselineCommit) {
+      problems.push('stamped engineSourceRevision equals baselineCommit (baseline and build SHA must differ)');
+    }
+    if (info.engineSourceRevision.includes(':')) problems.push('engineSourceRevision contains \':\' (never a "sha:branch" pair)');
+  } else if (info.engineSourceRevision !== 'unstamped') {
+    problems.push(`unstamped engineSourceRevision must be 'unstamped', got (${info.engineSourceRevision})`);
+  }
+  if (manifest) {
+    const fields = ['engineSourceRevision', 'baselineCommit', 'packageVersion', 'engineVersion', 'apiContractVersion'] as const;
+    fields.forEach((field) => {
+      if (manifest[field] !== undefined && manifest[field] !== info[field]) {
+        problems.push(`manifest ${field} (${String(manifest[field])}) !== EngineInfo ${field} (${String(info[field])})`);
+      }
+    });
+  }
+  return problems;
+}
+
+/** Throwing form of `checkEngineInfoConsistency` for release gates. */
+export function assertEngineInfoConsistent(
+  info: EngineInfo,
+  manifest?: Parameters<typeof checkEngineInfoConsistency>[1],
+): void {
+  const problems = checkEngineInfoConsistency(info, manifest);
+  if (problems.length) {
+    throw new Error(`release.sourceRevision.mismatch: EngineInfo / manifest SHA consistency failed: ${problems.join('; ')}`);
+  }
 }
 
 /* ── discovery ────────────────────────────────────────────────────────── */
