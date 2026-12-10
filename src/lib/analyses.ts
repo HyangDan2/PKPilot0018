@@ -1,57 +1,100 @@
 /* ─────────────────────────────────────────────────────────────────────────
+   MODIFIED for WO-STATELIA-MCP-01 Phase C (PO-approved, D1–D6).
+   Baseline: HyangDan2/PKPilot0018 @ de67c1c32ecb0b4ad66848fcd841bb609872e291.
+   Branch (created separately by the coordinator): feat/shared-analysis-api.
+
+   This file is now the THIN GUI ADAPTER ONLY:
+
+     run()  =  shared execution (src/lib/shared-execution.ts `executeRaw`)
+               + format(raw)   (the `format*` functions in this file).
+
+   Every registry entry's `run` calls `guiRun(id, ctx)` below, which
+   normalizes parameters, executes the single shared core, and formats the
+   raw result into `Block[]`. No statistic is computed here any more; the
+   engine functions are called exactly once, in shared-execution, for both
+   the GUI and the API. The local `run*` compute bodies are gone; what
+   remains of each is its formatting code, now a `format*` function that
+   takes the raw payload as input.
+
+   The `saveModelSettings` write is removed from the calculation path:
+   `runModelSelection` is now pure and returns `settingsChange` as a
+   value; `guiRun` (the GUI layer) performs the save, preserving the
+   existing save/restore behaviour. `shared-api.ts` never saves.
+
+   D4 (DEFERRED): duplicated t-CDF / incomplete-beta / logGamma helpers
+   (`tCdfLocal`, `betaLocal`, `cfLocal`, `logGammaLocal`, `normalInvLocal`,
+   `normalCdfLocal`, `tQuantileLocal`) are NOT consolidated and NO stats
+   formula or numeric result is changed. The ANOVA group-mean t-critical
+   value is still computed here with the local helper, as before.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* ─────────────────────────────────────────────────────────────────────────
    Statelia — analysis registry
    Each entry declares its dialog slots (Minitab style) and a pure run
    function that turns worksheet columns into output blocks.
    ───────────────────────────────────────────────────────────────────────── */
 
 import type { Block, ChartSpec, Column, Lang, Worksheet } from '../types';
-import { draftFromGlm, draftFromRegression, draftFromRsmPayload, termsFromDesign, type StoredModelDraft } from './modelStore';
+import type { StoredModelDraft } from './modelStore';
 import { capability } from './capability';
-import { evaluateFormula } from './calc';
 import { histogramBins } from './charts';
 import { fCdf, normalInv, normalPdf, tInv } from './dist';
-import { analyzeFactorial, analyzeRsm, boxBehnkenDesign, buildRsmModel, ccdDesign, designWorksheet, factorialDesign, rsmPredictSurface } from './doe';
 import { fmt, fmtInt, fmtP } from './format';
-import { gageRR, type GrrRow } from './gagerr';
-import { cellMeans, fitGlm, type GlmResult, type ModelFactor, type ModelTerm } from './glm';
+import type { GrrRow } from './gagerr';
+import { cellMeans, type GlmResult, type ModelFactor } from './glm';
 import { t } from './i18n';
-import { nonnormalCapability, type NonnormalDist } from './nonnormal';
-import { powerCurve, solvePower, type PowerMethod, type PowerSpec } from './power';
-import { generateRandom } from './random';
-import { fitLognormalReliability, fitWeibull, type LognormalReliability, type WeibullInput } from './reliability';
-import { capabilitySixpack } from './sixpack';
-import {
-  cChart,
-  imrChart,
-  npChart,
-  pChart,
-  uChart,
-  xbarRCharts,
-  xbarSCharts,
-  XBAR_CONSTANTS,
-  SpcValidationError,
-  type SpcIssue,
-} from './spc';
-import {
-  adNormality,
-  anovaOneWay,
-  clean,
-  mean,
-  normalScores,
-  pairedT,
-  regress,
-  stdev,
-  summarize,
-  tTest1,
-  tTest2,
-  tukeyHSD,
-  type Alt,
-} from './stats';
+import { XBAR_CONSTANTS, type SpcIssue } from './spc';
+import { adNormality, clean, mean, normalScores, stdev, type Alt } from './stats';
 
-import { fitWithPooling, saturatedReport, type PoolingResult, type SaturatedReport } from './errorPooling';
-import { compareFits, type ModelComparison } from './modelComparison';
-import { buildRsmCatalog, buildTermCatalog, formulaPreview, resolveModelSelection, termId, type HierarchyMode, type HierarchyResult, type TermCatalog } from './modelTerms';
-import { saveModelSettings } from './modelSettings';
+import type { PoolingResult, SaturatedReport } from './errorPooling';
+import type { ModelComparison } from './modelComparison';
+import type { HierarchyMode, HierarchyResult, TermCatalog } from './modelTerms';
+import { saveModelSettings, type ModelSettings } from './modelSettings';
+import {
+  analysisTermCatalog as analysisTermCatalogShared,
+  executeRaw,
+  normalizeParams,
+  resolveModelSelectionPure,
+  SharedExecutionError,
+  type AnovaRaw,
+  type BoxplotRaw,
+  type CalculatorRaw,
+  type CapabilityRaw,
+  type CapNonnormalRaw,
+  type CChartRaw,
+  type DescriptiveRaw,
+  type DoeAnalyzeRaw,
+  type DoeCreateRaw,
+  type GageRRRaw,
+  type GlmRaw,
+  type HistogramRaw,
+  type ImrRaw,
+  type ModelSelectionResult,
+  type NormalityRaw,
+  type NpChartRaw,
+  type PairedRaw,
+  type ParetoRaw,
+  type PChartRaw,
+  type PolyregRaw,
+  type PowerRaw,
+  type RandomRaw,
+  type RawAnalysisResult,
+  type RecodeRaw,
+  type RegressionRaw,
+  type RsmAnalyzeRaw,
+  type RsmCreateRaw,
+  type ScatterRaw,
+  type SixpackRaw,
+  type SortRaw,
+  type StandardizeRaw,
+  type T1Raw,
+  type T2Raw,
+  type TimeseriesRaw,
+  type UChartRaw,
+  type WeibullRaw,
+  type XbarRRaw,
+  type XbarSRaw,
+} from './shared-execution';
 
 export type SlotKind = 'vars' | 'col' | 'num' | 'text' | 'select' | 'check' | 'model';
 export type SlotGroup = 'main' | 'options' | 'graphs';
@@ -80,6 +123,9 @@ export interface RunResult {
   blocks: Block[];
   /** A fitted model this analysis can store for later use (WO-02). */
   modelDraft?: StoredModelDraft;
+  /** Model-settings change the run resolved to — a value, never a write.
+   *  The GUI layer (`guiRun` below) persists it; the API never does. */
+  settingsChange?: { analysisId: string; settings: ModelSettings };
   /** The pre-reduction fit, storable alongside the reduced model (WO-3F-05). */
   modelOriginal?: StoredModelDraft;
   subtitle?: string;
@@ -98,6 +144,97 @@ export interface AnalysisDef {
   run: (ctx: RunContext) => RunResult;
 }
 
+/* ── shared-execution bridge (Phase C) ────────────────────────────────── */
+
+/** Pass the non-visual parts of a raw result into the GUI RunResult. */
+function carryOver(res: RawAnalysisResult): Pick<RunResult, 'modelDraft' | 'modelOriginal' | 'settingsChange' | 'sheetPatch' | 'newSheet'> {
+  return {
+    ...(res.modelDraft ? { modelDraft: res.modelDraft } : {}),
+    ...(res.modelOriginal ? { modelOriginal: res.modelOriginal } : {}),
+    ...(res.settingsChange ? { settingsChange: res.settingsChange } : {}),
+    ...(res.sheetPatch ? { sheetPatch: res.sheetPatch } : {}),
+    ...(res.newSheet ? { newSheet: res.newSheet } : {}),
+  };
+}
+
+/**
+ * The GUI entry point for every analysis: normalize parameters with the
+ * registry slots, run the SINGLE shared execution core, persist the
+ * model-settings change the run resolved to (GUI layer only — this is the
+ * one remaining `saveModelSettings` call, preserving the old save/restore
+ * behaviour), then format the raw result into `Block[]`.
+ *
+ * A structured shared-execution error is translated back to the legacy
+ * string code the GUI's `errorText` parses, so no dialog, toast, or
+ * reproduce path changes its error handling.
+ */
+function guiRun(id: string, ctx: RunContext): RunResult {
+  const def = findAnalysis(id);
+  if (!def) throw new Error('analysis.unknown');
+  const values = normalizeParams(def.slots, ctx.values);
+  let res: RawAnalysisResult;
+  try {
+    res = executeRaw(id, ctx.sheet, values);
+  } catch (error) {
+    if (error instanceof SharedExecutionError) {
+      if (error.code === 'spc.invalid') {
+        throw new Error(spcIssueText(ctx.lang, (error.details?.issues as import('./spc').SpcIssue[]) ?? []));
+      }
+      throw new Error(legacyErrorCode(error));
+    }
+    throw error;
+  }
+  // GUI-layer persistence only: the calculation never writes storage.
+  if (res.settingsChange) saveModelSettings(res.settingsChange.analysisId, res.settingsChange.settings);
+  return formatRaw(id, ctx, res);
+}
+
+/** Format a raw result. The switch is exhaustive over the 41 ids; the
+ *  `default` arm is unreachable for a registry id. */
+function formatRaw(id: string, ctx: RunContext, res: RawAnalysisResult): RunResult {
+  switch (id) {
+    case 'desc': return formatDescriptive(ctx, res);
+    case 'normality': return formatNormality(ctx, res);
+    case 't1': return formatT1(ctx, res);
+    case 't2': return formatT2(ctx, res);
+    case 'paired': return formatPaired(ctx, res);
+    case 'anova': return formatAnova(ctx, res);
+    case 'regression': return formatRegression(ctx, res);
+    case 'polyreg': return formatPolyreg(ctx, res);
+    case 'imr': return formatImr(ctx, res);
+    case 'xbarr': return formatXbarR(ctx, res);
+    case 'pchart': return formatPChart(ctx, res);
+    case 'capability': return formatCapability(ctx, res);
+    case 'pareto': return formatPareto(ctx, res);
+    case 'histogram': return formatHistogram(ctx, res);
+    case 'boxplot': return formatBoxplot(ctx, res);
+    case 'scatter': return formatScatter(ctx, res);
+    case 'timeseries': return formatTimeseries(ctx, res);
+    case 'calculator': return formatCalculator(ctx, res);
+    case 'random': return formatRandom(ctx, res);
+    case 'sort': return formatSort(ctx, res);
+    case 'standardize': return formatStandardize(ctx, res);
+    case 'recode': return formatRecode(ctx, res);
+    case 'gagerr': return formatGageRR(ctx, res);
+    case 'sixpack': return formatSixpack(ctx, res);
+    case 'capnonnormal': return formatNonnormal(ctx, res);
+    case 'xbars': return formatXbarS(ctx, res);
+    case 'npchart': return formatNpChart(ctx, res);
+    case 'cchart': return formatCChart(ctx, res);
+    case 'uchart': return formatUChart(ctx, res);
+    case 'weibull': return formatWeibull(ctx, res);
+    case 'glm': return formatGlm(ctx, res);
+    case 'doecreate': return formatDoeCreate(ctx, res);
+    case 'doeanalyze': return formatDoeAnalyze(ctx, res);
+    case 'rsmcreate': return formatRsmCreate(ctx, res);
+    case 'rsmanalyze': return formatRsmAnalyze(ctx, res);
+    case 'power1t': case 'power2t': case 'powerpaired':
+    case 'poweranova': case 'powerprop1': case 'powerprop2':
+      return formatPower(ctx, res);
+    default: throw new Error('analysis.unknown');
+  }
+}
+
 /* ── helpers ──────────────────────────────────────────────────────────── */
 
 export function findColumn(sheet: Worksheet, ref: unknown): Column | undefined {
@@ -105,76 +242,13 @@ export function findColumn(sheet: Worksheet, ref: unknown): Column | undefined {
   return sheet.columns.find((c) => c.id.toLowerCase() === ref.toLowerCase());
 }
 
-function numValues(sheet: Worksheet, ref: unknown): (number | null)[] {
-  const col = findColumn(sheet, ref);
-  return col ? col.values.map((v) => (typeof v === 'number' ? v : null)) : [];
-}
-
-function textOf(col: Column, row: number): string {
-  const v = col.values[row];
-  return v === null || v === undefined || v === '' ? '(empty)' : String(v);
-}
-
-function rowCount(sheet: Worksheet): number {
-  return Math.max(0, ...sheet.columns.map((c) => c.values.length));
-}
-
-interface GroupRow { keys: string[]; rows: number[] }
-
-function buildGroups(sheet: Worksheet, byRefs: string[] | string | undefined): GroupRow[] {
-  const rows = rowCount(sheet);
-  const refs = refList({ by: byRefs }, 'by');
-  const byCols = refs.map((ref) => findColumn(sheet, ref)).filter((c): c is Column => Boolean(c));
-  if (!byCols.length) return [{ keys: [], rows: Array.from({ length: rows }, (_, i) => i) }];
-  const map = new Map<string, GroupRow>();
-  for (let r = 0; r < rows; r += 1) {
-    const keys = byCols.map((c) => textOf(c, r));
-    const key = keys.join('\u0001');
-    const existing = map.get(key);
-    if (existing) existing.rows.push(r);
-    else map.set(key, { keys, rows: [r] });
-  }
-  return [...map.values()];
-}
-
-/**
- * Values that can be plotted, with the worksheet row each one came from.
- *
- * The row list is what makes a chart clickable back into the worksheet
- * (WO-09): dropping a missing value must not shift the row of the point that
- * follows it, so the index travels with the value.
- */
-function cleanWithRows(values: (number | string | null)[]): { values: number[]; rows: number[] } {
-  const out = { values: [] as number[], rows: [] as number[] };
-  values.forEach((value, index) => {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      out.values.push(value);
-      out.rows.push(index);
-    }
-  });
-  return out;
-}
-
-function valuesAt(col: Column | undefined, rows: number[]): (number | null)[] {
-  if (!col) return [];
-  return rows.map((r) => (typeof col.values[r] === 'number' ? (col.values[r] as number) : null));
-}
-
 function num(value: unknown, fallback: number): number {
   const v = typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : NaN;
   return isFinite(v) ? v : fallback;
 }
 
-function str(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
-
 function bool(value: unknown, fallback = false): boolean {
   return typeof value === 'boolean' ? value : fallback;
-}
-
-function alt(value: unknown): Alt {
-  return value === 'less' || value === 'greater' ? value : 'two-sided';
 }
 
 function conf(value: unknown): number {
@@ -182,32 +256,6 @@ function conf(value: unknown): number {
   return Math.min(0.9999, Math.max(0.5, v > 1 ? v / 100 : v));
 }
 
-function labelOf(sheet: Worksheet, ref: unknown): string {
-  const col = findColumn(sheet, ref);
-  return col ? col.name || col.id : '—';
-}
-
-/** A column that has to hold numbers. A text or date column is refused by name. */
-function numericColumn(sheet: Worksheet, ref: unknown): Column {
-  const col = findColumn(sheet, ref);
-  if (!col) throw new Error('req.input');
-  if (col.type !== 'numeric') throw new Error(`res.numericOnly|col=${col.name || col.id}`);
-  return col;
-}
-
-/** The same rule for an optional column: an empty slot is simply not there. */
-function optionalNumericColumn(sheet: Worksheet, ref: unknown): Column | undefined {
-  const col = findColumn(sheet, ref);
-  if (!col) return undefined;
-  if (col.type !== 'numeric') throw new Error(`res.numericOnly|col=${col.name || col.id}`);
-  return col;
-}
-
-/** The same rule for a list slot: every named column has to be numeric. */
-function numericColumns(sheet: Worksheet, refs: string[]): Column[] {
-  if (!refs.length) throw new Error('req.input');
-  return refs.map((ref) => numericColumn(sheet, ref));
-}
 
 function altSymbol(a: Alt): string {
   return a === 'less' ? '<' : a === 'greater' ? '>' : '≠';
@@ -219,81 +267,62 @@ function tableTitle(key: string): string {
 
 /* ── descriptive statistics ───────────────────────────────────────────── */
 
-function runDescriptive(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const variableRefs = refList(values, 'variables');
-  const byRefs = refList(values, 'by');
-  if (!variableRefs.length) throw new Error('req.input');
-  // Descriptive statistics are numeric: a text column has no mean to report.
-  numericColumns(sheet, variableRefs);
-  const byCols = byRefs.map((ref) => findColumn(sheet, ref)).filter((c): c is Column => Boolean(c));
-  const groups = buildGroups(sheet, byRefs);
+function formatDescriptive(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as DescriptiveRaw;
   const headers = [
     '@th.variable',
-    ...byCols.map((c) => c.name || c.id),
+    ...raw.byColumns.map((c) => c.name || c.id),
     '@th.n', '@th.nstar', '@th.mean', '@th.seMean', '@th.stdev', '@th.variance', '@th.coefVar',
     '@th.min', '@th.q1', '@th.median', '@th.q3', '@th.max', '@th.iqr', '@th.skew', '@th.kurt',
   ];
   const rows: (string | number)[][] = [];
-  variableRefs.forEach((ref) => {
-    const col = findColumn(sheet, ref);
-    if (!col) return;
-    groups.forEach((group) => {
-      const summary = summarize(valuesAt(col, group.rows));
+  raw.variables.forEach((variable) => {
+    variable.groups.forEach((group) => {
+      const s = group.summary;
       rows.push([
-        col.name || col.id,
+        variable.name,
         ...group.keys,
-        fmtInt(summary.n),
-        fmtInt(summary.nStar),
-        fmt(summary.mean),
-        fmt(summary.seMean),
-        fmt(summary.stdev),
-        fmt(summary.variance),
-        fmt(summary.coefVar),
-        fmt(summary.min),
-        fmt(summary.q1),
-        fmt(summary.median),
-        fmt(summary.q3),
-        fmt(summary.max),
-        fmt(summary.iqr),
-        fmt(summary.skewness),
-        fmt(summary.kurtosis),
+        fmtInt(s.n),
+        fmtInt(s.nStar),
+        fmt(s.mean),
+        fmt(s.seMean),
+        fmt(s.stdev),
+        fmt(s.variance),
+        fmt(s.coefVar),
+        fmt(s.min),
+        fmt(s.q1),
+        fmt(s.median),
+        fmt(s.q3),
+        fmt(s.max),
+        fmt(s.iqr),
+        fmt(s.skewness),
+        fmt(s.kurtosis),
       ]);
     });
   });
-  const vars = variableRefs.map((ref) => labelOf(sheet, ref)).join(', ');
-  const by = byCols.map((c) => c.name || c.id).join(', ');
+  const vars = raw.variables.map((variable) => variable.name).join(', ');
+  const by = raw.byColumns.map((c) => c.name || c.id).join(', ');
   return {
     subtitle: by ? t(lang, 'res.descriptiveBy', { vars, by }) : t(lang, 'res.descriptive', { vars }),
-    blocks: [{ type: 'table', headers, rows, align: ['l', ...byCols.map(() => 'l' as const), ...Array(15).fill('r')] }],
+    blocks: [{ type: 'table', headers, rows, align: ['l', ...raw.byColumns.map(() => 'l' as const), ...Array(15).fill('r')] }],
+    ...carryOver(res),
   };
 }
 
+
 /* ── normality ────────────────────────────────────────────────────────── */
 
-function runNormality(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = numValues(sheet, values.variable);
-  const ad = adNormality(data);
-  if (ad.n < 7) throw new Error('res.insufficient');
-  if (!(ad.sd > 0) || !isFinite(ad.sd)) throw new Error('res.zeroVariance');
-  const zs = ad.sorted.map((_, i) => normalInvLocal((i + 1 - 0.375) / (ad.n + 0.25)));
-  const step = (Math.max(...ad.sorted) - Math.min(...ad.sorted)) / 40 || 1;
-  const ci: { x: number; lo: number; hi: number }[] = [];
-  const tCrit = 1.96;
-  for (let i = 0; i <= 40; i += 1) {
-    const x = Math.min(...ad.sorted) - step + i * step;
-    const z = (x - ad.mean) / ad.sd;
-    const margin = tCrit * Math.sqrt(1 / ad.n + (z * z) / (2 * (ad.n - 1)));
-    ci.push({ x, lo: z - margin, hi: z + margin });
-  }
+function formatNormality(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as NormalityRaw;
+  const ad = raw.ad;
   const chart: ChartSpec = {
     kind: 'normalprob',
-    points: ad.sorted.map((x, i) => ({ x, y: zs[i] })),
-    fit: { intercept: -ad.mean / ad.sd, slope: 1 / ad.sd },
-    ci,
-    xLabel: col ? col.name || col.id : 'Data',
+    points: raw.plot.points,
+    fit: raw.plot.fit,
+    ci: raw.plot.ci,
+    xLabel: raw.column.name,
     ad: ad.adAdj,
     p: ad.p,
   };
@@ -301,45 +330,27 @@ function runNormality(ctx: RunContext): RunResult {
     [fmtInt(ad.n), fmt(ad.mean), fmt(ad.sd), fmt(ad.ad), fmt(ad.adAdj), fmtP(ad.p)],
   ];
   return {
-    subtitle: col ? col.name || col.id : '',
+    subtitle: raw.column.name,
     blocks: [
       { type: 'table', title: tableTitle('res.adTitle'), headers: ['@th.n', '@th.mean', '@th.stdev', '@th.ad', 'AD*', '@th.p'], rows, align: ['r', 'r', 'r', 'r', 'r', 'r'] },
       { type: 'chart', chart, caption: '@chart.normalprob' },
       { type: 'text', lines: [ad.p >= 0.05 ? t(lang, 'res.normal') : t(lang, 'res.notNormal')] },
     ],
+    ...carryOver(res),
   };
 }
 
-function normalInvLocal(p: number): number {
-  // local copy keeps analyses free of a distribution import cycle
-  let lo = -6;
-  let hi = 6;
-  for (let i = 0; i < 80; i += 1) {
-    const mid = (lo + hi) / 2;
-    if (normalCdfLocal(mid) < p) lo = mid;
-    else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
-
-function normalCdfLocal(z: number): number {
-  const t = 1 / (1 + 0.3275911 * Math.abs(z));
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
-  return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
-}
 
 /* ── t tests ──────────────────────────────────────────────────────────── */
 
-function runT1(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = numValues(sheet, values.variable);
-  if (clean(data).length < 2) throw new Error('res.insufficient');
-  if (!(stdev(clean(data)) > 0)) throw new Error('res.zeroVariance');
-  const mu = num(values.hypMean, 0);
-  const c = conf(values.confidence);
-  const a = alt(values.alternative);
-  const result = tTest1(data, mu, c, a);
+function formatT1(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as T1Raw;
+  const result = raw.result;
+  const col = raw.column;
+  const c = raw.conf;
+  const a = raw.alt;
+  const mu = raw.mu0;
   const level = `${(c * 100).toFixed(1)}%`;
   const rows: (string | number)[][] = [[
     fmtInt(result.n), fmt(result.mean), fmt(result.stdev), fmt(result.se),
@@ -365,26 +376,22 @@ function runT1(ctx: RunContext): RunResult {
   if (bool(values.chart, true)) {
     blocks.push({
       type: 'chart',
-      chart: { kind: 'histogram', values: cleanWithRows(data).values, rows: cleanWithRows(data).rows, normal: true, xLabel: col?.name ?? 'Data', title: col?.name, source: { sheetId: sheet.id, sheetName: sheet.name, xColumnId: col?.id } },
+      chart: { kind: 'histogram', values: raw.histogram.values, rows: raw.histogram.rows, normal: true, xLabel: col?.name ?? 'Data', title: col?.name, source: { sheetId: ctx.sheet.id, sheetName: ctx.sheet.name, xColumnId: col?.id } },
     });
   }
-  return { subtitle: col?.name ?? '', blocks };
+  return { subtitle: col?.name ?? '', blocks, ...carryOver(res) };
 }
 
-function runT2(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const refA = values.sample1;
-  const refB = values.sample2;
-  const colA = numericColumn(sheet, refA);
-  const colB = numericColumn(sheet, refB);
-  const a = numValues(sheet, refA);
-  const b = numValues(sheet, refB);
-  if (clean(a).length < 2 || clean(b).length < 2) throw new Error('res.insufficient');
-  if (!(stdev(clean(a)) > 0) || !(stdev(clean(b)) > 0)) throw new Error('res.zeroVariance');
-  const c = conf(values.confidence);
-  const alpha = alt(values.alternative);
-  const welch = bool(values.welch, true);
-  const result = tTest2(a, b, { welch, conf: c, alt: alpha });
+
+function formatT2(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as T2Raw;
+  const result = raw.result;
+  const colA = raw.columnA;
+  const colB = raw.columnB;
+  const c = raw.conf;
+  const alpha = raw.alt;
+  const welch = raw.welch;
   const level = `${(c * 100).toFixed(1)}%`;
   const sampleRows: (string | number)[][] = [
     [colA?.name ?? 'A', fmtInt(result.n), fmt(result.mean), fmt(result.stdev), fmt(result.stdev ? result.stdev / Math.sqrt(result.n) : NaN)],
@@ -421,44 +428,28 @@ function runT2(ctx: RunContext): RunResult {
       chart: {
         kind: 'boxplot',
         groups: [
-          { label: colA?.name ?? 'A', values: cleanWithRows(a).values, rows: cleanWithRows(a).rows },
-          { label: colB?.name ?? 'B', values: cleanWithRows(b).values, rows: cleanWithRows(b).rows },
+          { label: colA?.name ?? 'A', values: raw.boxA.values, rows: raw.boxA.rows },
+          { label: colB?.name ?? 'B', values: raw.boxB.values, rows: raw.boxB.rows },
         ],
         yLabel: colA?.name ?? 'Value',
       },
     });
   }
-  return { subtitle: `${colA?.name ?? ''} vs ${colB?.name ?? ''}`, blocks };
+  return { subtitle: `${colA?.name ?? ''} vs ${colB?.name ?? ''}`, blocks, ...carryOver(res) };
 }
 
-function runPaired(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const colA = numericColumn(sheet, values.first);
-  const colB = numericColumn(sheet, values.second);
-  const a = numValues(sheet, values.first);
-  const b = numValues(sheet, values.second);
-  if (clean(a).length < 2) throw new Error('res.insufficient');
-  const c = conf(values.confidence);
-  const alpha = alt(values.alternative);
-  const testDiff = num(values.testDiff, 0);
-  const result = pairedT(a, b, testDiff, c, alpha);
+
+function formatPaired(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as PairedRaw;
+  const result = raw.result;
+  const colA = raw.columnA;
+  const colB = raw.columnB;
+  const c = raw.conf;
+  const alpha = raw.alt;
+  const testDiff = raw.testDiff;
   const level = `${(c * 100).toFixed(1)}%`;
-  // Paired rows only: a row missing either side is dropped as a pair.
-  const pairedA: number[] = [];
-  const pairedB: number[] = [];
-  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
-    const x = a[i];
-    const y = b[i];
-    if (typeof x === 'number' && typeof y === 'number' && isFinite(x) && isFinite(y)) {
-      pairedA.push(x);
-      pairedB.push(y);
-    }
-  }
-  if (result.n < 2) throw new Error('res.insufficientPairs');
-  // Zero variance is refused only for the raw numbers it cannot produce: the
-  // engine reports t and p as NaN (undefined) and the output states why, so a
-  // constant-difference sample no longer poses as a significant result.
-  const diffs = pairedA.map((x, i) => x - pairedB[i]);
+  const diffs = raw.diffs;
   const blocks: Block[] = [
     {
       type: 'text',
@@ -472,8 +463,8 @@ function runPaired(ctx: RunContext): RunResult {
       type: 'table',
       headers: ['@th.variable', '@th.n', '@th.mean', '@th.stdev'],
       rows: [
-        [colA?.name ?? 'A', fmtInt(result.n), fmt(result.mean), fmt(stdev(pairedA))],
-        [colB?.name ?? 'B', fmtInt(result.n), fmt(result.meanB ?? NaN), fmt(stdev(pairedB))],
+        [colA?.name ?? 'A', fmtInt(result.n), fmt(result.mean), fmt(raw.pairedStdevA)],
+        [colB?.name ?? 'B', fmtInt(result.n), fmt(result.meanB ?? NaN), fmt(raw.pairedStdevB)],
       ],
       align: ['l', 'r', 'r', 'r'],
       caption: '@res.pairedNote',
@@ -490,33 +481,21 @@ function runPaired(ctx: RunContext): RunResult {
   if (bool(values.chart, true) && diffs.length) {
     blocks.push({ type: 'chart', chart: { kind: 'histogram', values: diffs, normal: true, xLabel: `${colA?.name ?? 'A'} − ${colB?.name ?? 'B'}` } });
   }
-  return { subtitle: `${colA?.name ?? ''} − ${colB?.name ?? ''}`, blocks };
+  return { subtitle: `${colA?.name ?? ''} − ${colB?.name ?? ''}`, blocks, ...carryOver(res) };
 }
+
 
 /* ── ANOVA + Tukey ────────────────────────────────────────────────────── */
 
-function runAnova(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const response = numericColumn(sheet, values.response);
-  const factor = findColumn(sheet, values.factor);
-  if (!factor) throw new Error('req.input');
-  const groupsMap = new Map<string, number[]>();
-  const rows = rowCount(sheet);
-  for (let r = 0; r < rows; r += 1) {
-    const v = response.values[r];
-    if (typeof v !== 'number') continue;
-    const key = textOf(factor, r);
-    const list = groupsMap.get(key) ?? [];
-    list.push(v);
-    groupsMap.set(key, list);
-  }
-  const groups = [...groupsMap.entries()].map(([label, values2]) => ({ label, values: values2 })).filter((g) => g.values.length > 0);
-  if (groups.length < 2) throw new Error('res.insufficient');
-  if (groups.some((g) => g.values.length < 2)) throw new Error('res.groupTooSmall');
-  const table = anovaOneWay(groups);
-  if (!(table.dfWithin >= 1) || !isFinite(table.msWithin)) throw new Error('res.groupTooSmall');
-  const c = conf(values.confidence);
-  const tukey = tukeyHSD(table, c);
+function formatAnova(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as AnovaRaw;
+  const response = raw.response;
+  const factor = raw.factor;
+  const groups = raw.groups;
+  const table = raw.table;
+  const tukey = raw.tukey;
+  const c = raw.conf;
   const level = `${(c * 100).toFixed(1)}%`;
   const tCrit = tQuantileLocal(1 - (1 - c) / 2, table.dfWithin);
   const meansRows: (string | number)[][] = groups
@@ -589,8 +568,9 @@ function runAnova(ctx: RunContext): RunResult {
       ],
     },
   ];
-  return { subtitle: `${response.name} vs ${factor.name}`, blocks };
+  return { subtitle: `${response.name} vs ${factor.name}`, blocks, ...carryOver(res) };
 }
+
 
 function tQuantileLocal(p: number, df: number): number {
   let lo = -40;
@@ -658,27 +638,12 @@ function logGammaLocal(x: number): number {
 
 /* ── regression ───────────────────────────────────────────────────────── */
 
-function runRegression(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const response = numericColumn(sheet, values.response);
-  const predictorRefs = refList(values, 'predictors');
-  if (!predictorRefs.length) throw new Error('req.input');
-  const predictorColumns = numericColumns(sheet, predictorRefs);
-  const predictors = predictorColumns
-    .map((c) => ({ name: c.name || c.id, values: c.values.map((v) => (typeof v === 'number' ? v : null)) }));
-  if (!predictors.length) throw new Error('req.input');
-  let result;
-  try {
-    result = regress(
-      response.values.map((v) => (typeof v === 'number' ? v : null)),
-      predictors,
-      response.name || response.id,
-    );
-  } catch (error) {
-    const code = error instanceof Error ? error.message : '';
-    if (code === 'res.constantPredictor' || code === 'singular-matrix' || code === 'not-enough-data') throw new Error('res.singular');
-    throw error;
-  }
+function formatRegression(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as RegressionRaw;
+  const result = raw.result;
+  const response = raw.response;
+  const predictors = raw.predictors;
   const modelRows: (string | number)[][] = [
     ['S', fmt(result.s)],
     ['R²', `${(result.r2 * 100).toFixed(2)}%`],
@@ -732,16 +697,7 @@ function runRegression(ctx: RunContext): RunResult {
       ],
     });
   }
-  // The card also offers its fit to the model store; the record is built from
-  // exactly the numbers shown above, never re-estimated.
-  const modelDraft = draftFromRegression({
-    result,
-    predictors: predictors.map((predictor, index) => ({ column: predictorColumns[index], name: predictor.name, values: predictor.values })),
-    response: { id: response.id, name: response.name || response.id },
-    sheet,
-    analysisId: 'regression',
-  });
-  return { subtitle: `${response.name} ← ${predictors.map((p) => p.name).join(' + ')}`, blocks, modelDraft };
+  return { subtitle: `${response.name} ← ${predictors.map((p) => p.name).join(' + ')}`, blocks, ...carryOver(res) };
 }
 
 /* ── polynomial regression ────────────────────────────────────────────── */
@@ -751,38 +707,13 @@ function runRegression(ctx: RunContext): RunResult {
  * without the interaction columns. The squares are derived factors, so the
  * stored model keeps one input per variable while its terms still carry A².
  */
-function runPolyRegression(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const response = numericColumn(sheet, values.response);
-  const refs = refList(values, 'predictors');
-  const columns = numericColumns(sheet, refs);
-  if (!columns.length) throw new Error('req.input');
-  const degree = Math.max(2, Math.min(3, Math.round(num(values.degree, 2))));
-  const base: ModelFactor[] = columns.map((column) => ({
-    name: column.name || column.id,
-    kind: 'numeric',
-    values: column.values.map((value) => (typeof value === 'number' ? value : null)),
-  }));
-  const derived: ModelFactor[] = [];
-  base.forEach((factor) => {
-    if (degree >= 2) {
-      derived.push({ name: `${factor.name}²`, kind: 'numeric', values: factor.values.map((v) => (typeof v === 'number' ? v * v : null)) });
-    }
-    if (degree >= 3) {
-      derived.push({ name: `${factor.name}³`, kind: 'numeric', values: factor.values.map((v) => (typeof v === 'number' ? v ** 3 : null)) });
-    }
-  });
-  const factors = [...base, ...derived];
-  const terms: ModelTerm[] = factors.map((factor) => ({ name: factor.name, factors: [factor.name] }));
-  const yValues = response.values.map((value) => (typeof value === 'number' ? value : null));
-  let glm;
-  try {
-    glm = fitGlm(yValues, factors, terms);
-  } catch (error) {
-    const code = error instanceof Error ? error.message : '';
-    if (code === 'glm.noDf' || code === 'glm.noData') throw new Error('res.singular');
-    throw error;
-  }
+function formatPolyreg(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as PolyregRaw;
+  const glm = raw.glm;
+  const degree = raw.degree;
+  const response = raw.response;
+  const base = raw.base;
   const equation = glm.labels
     .slice(1)
     .reduce((text, label, index) => {
@@ -839,19 +770,10 @@ function runPolyRegression(ctx: RunContext): RunResult {
       ],
     });
   }
-  const modelDraft = draftFromGlm({
-    glm,
-    factors,
-    terms,
-    response: { id: response.id, name: response.name || response.id, values: response.values },
-    kind: 'polynomial',
-    sheet,
-    analysisId: 'polyreg',
-  });
   return {
-    subtitle: `${response.name || response.id} ← ${base.map((factor) => factor.name).join(', ')} · ${t(lang, 'res.degree', { n: fmtInt(degree) })}`,
+    subtitle: `${response.name} ← ${base.map((factor) => factor.name).join(', ')} · ${t(lang, 'res.degree', { n: fmtInt(degree) })}`,
     blocks,
-    modelDraft,
+    ...carryOver(res),
   };
 }
 
@@ -878,12 +800,11 @@ function violationRows(panels: { titleKey: string; points: number[]; violations:
   return rows;
 }
 
-function runImr(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = clean(numValues(sheet, values.variable));
-  if (data.length < 5) throw new Error('res.insufficient');
-  const result = imrChart(data);
+function formatImr(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as ImrRaw;
+  const result = raw.result;
+  const col = raw.column;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -901,22 +822,16 @@ function runImr(ctx: RunContext): RunResult {
       t(lang, 'res.controlNote'),
     ],
   });
-  return { subtitle: col?.name ?? '', blocks };
+  return { subtitle: col?.name ?? '', blocks, ...carryOver(res) };
 }
 
-function runXbarR(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const subgroup = Math.round(num(values.subgroup, 5));
-  const data = numValues(sheet, values.variable);
-  if (clean(data).length < (subgroup < 2 ? 5 : subgroup * 3)) throw new Error('res.insufficient');
-  let result;
-  try {
-    result = xbarRCharts(data, subgroup);
-  } catch (error) {
-    if (error instanceof SpcValidationError) throw new Error(spcIssueText(lang, error.issues));
-    throw error;
-  }
+
+function formatXbarR(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as XbarRRaw;
+  const result = raw.result;
+  const col = raw.column;
+  const subgroup = raw.subgroup;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -946,8 +861,9 @@ function runXbarR(ctx: RunContext): RunResult {
       ],
     });
   }
-  return { subtitle: `${col?.name ?? ''} · n=${subgroup}`, blocks };
+  return { subtitle: `${col?.name ?? ''} · n=${subgroup}`, blocks, ...carryOver(res) };
 }
+
 
 /** Readable text for a validated control-chart input problem. */
 function spcIssueText(lang: Lang, issues: SpcIssue[]): string {
@@ -970,32 +886,11 @@ function spcIssueText(lang: Lang, issues: SpcIssue[]): string {
   return parts.join(' ');
 }
 
-function runPChart(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const defectsCol = numericColumn(sheet, values.defects);
-  const sizesCol = optionalNumericColumn(sheet, values.sizes);
-  const defects: number[] = [];
-  const sizes: number[] = [];
-  const rows = rowCount(sheet);
-  const constant = num(values.sampleSize, 0);
-  for (let r = 0; r < rows; r += 1) {
-    const dv = defectsCol.values[r];
-    const sv = sizesCol ? sizesCol.values[r] : constant;
-    const dEmpty = dv === null || dv === undefined || dv === '';
-    const sEmpty = sizesCol ? sv === null || sv === undefined || sv === '' : false;
-    // A row left completely blank is a skipped row; anything else is checked.
-    if (dEmpty && sEmpty) continue;
-    defects.push(dEmpty ? NaN : Number(dv));
-    sizes.push(sEmpty ? NaN : Number(sv));
-  }
-  if (defects.length < 3) throw new Error('res.insufficient');
-  let result;
-  try {
-    result = pChart(defects, sizes);
-  } catch (error) {
-    if (error instanceof SpcValidationError) throw new Error(spcIssueText(lang, error.issues));
-    throw error;
-  }
+function formatPChart(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as PChartRaw;
+  const result = raw.result;
+  const col = raw.column;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -1005,30 +900,17 @@ function runPChart(ctx: RunContext): RunResult {
     { type: 'chart', chart: { kind: 'control', panel: result.panels[0], yLabel: 'Proportion', xLabel: 'Sample' } },
     { type: 'text', lines: [result.rulesHit.length ? t(lang, 'res.rulesHit', { rules: result.rulesHit.join(', ') }) : t(lang, 'res.rulesNone'), t(lang, 'res.pchartNote')] },
   );
-  return { subtitle: defectsCol?.name ?? '', blocks };
+  return { subtitle: col?.name ?? '', blocks, ...carryOver(res) };
 }
+
 
 /* ── capability ───────────────────────────────────────────────────────── */
 
-function runCapability(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = numValues(sheet, values.variable);
-  if (clean(data).length < 5) throw new Error('res.insufficient');
-  const lslValue = str(values.lsl).trim() === '' ? null : num(values.lsl, NaN);
-  const uslValue = str(values.usl).trim() === '' ? null : num(values.usl, NaN);
-  const targetValue = str(values.target).trim() === '' ? null : num(values.target, NaN);
-  if (lslValue === null && uslValue === null) throw new Error('res.needSpec');
-  const methodRaw = str(values.sigmaMethod);
-  const sigmaMethod: 'z_bench_shift' | 'z_bench' | 'cpk_shift' =
-    methodRaw === 'z_bench' || methodRaw === 'cpk_shift' ? methodRaw : 'z_bench_shift';
-  const result = capability(data, {
-    lsl: lslValue,
-    usl: uslValue,
-    target: targetValue,
-    subgroup: Math.round(num(values.subgroup, 1)),
-    sigmaMethod,
-  });
+function formatCapability(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as CapabilityRaw;
+  const result = raw.result;
+  const col = raw.column;
   const dash = (v: number): string => (Number.isFinite(v) ? fmt(v) : '—');
   const sigmaLabel = result.sigmaMethod === 'cpk_shift'
     ? t(lang, 'res.sigmaLevelCpk')
@@ -1074,47 +956,41 @@ function runCapability(ctx: RunContext): RunResult {
       { type: 'table', title: tableTitle('res.capabilityPpm'), headers: ['@th.statistic', 'Value'], rows: ppmRows, align: ['l', 'r'] },
       { type: 'text', lines: notes },
     ],
+    ...carryOver(res),
   };
 }
 
+
 /* ── pareto ───────────────────────────────────────────────────────────── */
 
-function runPareto(ctx: RunContext): RunResult {
-  const { sheet, values } = ctx;
-  const col = findColumn(sheet, values.category);
-  if (!col) throw new Error('req.input');
-  const counts = new Map<string, number>();
-  col.values.forEach((v) => {
-    if (v === null || v === undefined || v === '') return;
-    const key = String(v);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  });
-  const items = [...counts.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
-  if (!items.length) throw new Error('res.insufficient');
-  const total = items.reduce((a, b) => a + b.count, 0);
+function formatPareto(_ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const raw = res.values as unknown as ParetoRaw;
+  const items = raw.items;
+  const total = raw.total;
   let cumulative = 0;
   const rows = items.map((item) => {
     cumulative += item.count;
     return [item.label, fmtInt(item.count), `${((item.count / total) * 100).toFixed(1)}%`, `${((cumulative / total) * 100).toFixed(1)}%`] as (string | number)[];
   });
   return {
-    subtitle: col.name || col.id,
+    subtitle: raw.column.name || raw.column.id,
     blocks: [
       { type: 'chart', chart: { kind: 'pareto', items } },
       { type: 'table', headers: ['@th.defect', '@th.count', '@th.percent', '@th.cumulative'], rows, align: ['l', 'r', 'r', 'r'] },
     ],
+    ...carryOver(res),
   };
 }
 
+
 /* ── graphs ───────────────────────────────────────────────────────────── */
 
-function runHistogram(ctx: RunContext): RunResult {
-  const { sheet, values } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = clean(numValues(sheet, values.variable));
-  if (!data.length) throw new Error('res.insufficient');
+function formatHistogram(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { values } = ctx;
+  const raw = res.values as unknown as HistogramRaw;
+  const col = raw.column;
+  const s = raw.summary;
   const bins = Math.round(num(values.bins, 0));
-  const s = summarize(data);
   return {
     subtitle: col?.name ?? '',
     blocks: [
@@ -1122,12 +998,12 @@ function runHistogram(ctx: RunContext): RunResult {
         type: 'chart',
         chart: {
           kind: 'histogram',
-          values: data,
+          values: raw.values,
           bins: bins > 0 ? bins : undefined,
           normal: bool(values.normal, true),
-          lsl: str(values.lsl).trim() === '' ? null : num(values.lsl, NaN),
-          usl: str(values.usl).trim() === '' ? null : num(values.usl, NaN),
-          target: str(values.target).trim() === '' ? null : num(values.target, NaN),
+          lsl: raw.lsl,
+          usl: raw.usl,
+          target: raw.target,
           xLabel: col?.name ?? 'Data',
         },
       },
@@ -1138,62 +1014,28 @@ function runHistogram(ctx: RunContext): RunResult {
         align: ['r', 'r', 'r', 'r', 'r', 'r'],
       },
     ],
+    ...carryOver(res),
   };
 }
 
-function runBoxplot(ctx: RunContext): RunResult {
-  const { sheet, values } = ctx;
-  const refs = refList(values, 'variables');
-  const byRefs = refList(values, 'by');
-  numericColumns(sheet, refs);
-  const groups: { label: string; values: number[]; rows: number[] }[] = [];
-  if (byRefs.length) {
-    const response = findColumn(sheet, refs[0]);
-    const groupsRaw = buildGroups(sheet, byRefs);
-    groupsRaw.forEach((g) => {
-      const cleaned = cleanWithRows(valuesAt(response, g.rows));
-      // The group's own row list, so a box can point at the observations it
-      // summarises (a group split keeps each member's original row).
-      groups.push({ label: g.keys.join(' / '), values: cleaned.values, rows: cleaned.rows.map((index) => g.rows[index]) });
-    });
-  } else {
-    refs.forEach((ref) => {
-      const col = findColumn(sheet, ref);
-      if (col) {
-        const cleaned = cleanWithRows(numValues(sheet, ref));
-        groups.push({ label: col.name || col.id, values: cleaned.values, rows: cleaned.rows });
-      }
-    });
-  }
-  const valid = groups.filter((g) => g.values.length);
-  if (!valid.length) throw new Error('res.insufficient');
-  const rows = valid.map((g) => {
-    const s = summarize(g.values);
+
+function formatBoxplot(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const raw = res.values as unknown as BoxplotRaw;
+  const valid = raw.groups;
+  const rows = valid.map((g, i) => {
+    const s = raw.summaries[i];
     return [g.label, fmtInt(s.n), fmt(s.min), fmt(s.q1), fmt(s.median), fmt(s.q3), fmt(s.max), fmt(s.iqr)] as (string | number)[];
   });
   return {
     subtitle: valid.map((g) => g.label).join(', '),
     blocks: [
-      { type: 'chart', chart: { kind: 'boxplot', groups: valid, yLabel: 'Value', source: { sheetId: sheet.id, sheetName: sheet.name, yColumnId: refs[0] } } },
+      { type: 'chart', chart: { kind: 'boxplot', groups: valid, yLabel: 'Value', source: { sheetId: ctx.sheet.id, sheetName: ctx.sheet.name, yColumnId: raw.firstRef } } },
       { type: 'table', headers: ['@th.variable', '@th.n', '@th.min', '@th.q1', '@th.median', '@th.q3', '@th.max', '@th.iqr'], rows, align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r'] },
     ],
+    ...carryOver(res),
   };
 }
 
-function correlation(xs: number[], ys: number[]): number {
-  const n = Math.min(xs.length, ys.length);
-  const mx = mean(xs.slice(0, n));
-  const my = mean(ys.slice(0, n));
-  let sxy = 0;
-  let sxx = 0;
-  let syy = 0;
-  for (let i = 0; i < n; i += 1) {
-    sxy += (xs[i] - mx) * (ys[i] - my);
-    sxx += (xs[i] - mx) ** 2;
-    syy += (ys[i] - my) ** 2;
-  }
-  return sxy / Math.sqrt(sxx * syy);
-}
 
 /**
  * Column references held by one slot. A dialog list slot is normally an array;
@@ -1230,8 +1072,6 @@ function paddedDomain(values: number[], frac: number): [number, number] {
   return [lo - span * frac, hi + span * frac];
 }
 
-type ScatterLayout = 'individual' | 'panel' | 'overlay';
-
 interface ScatterPoint { x: number; y: number; g?: string; row?: number }
 
 interface ScatterCombo {
@@ -1253,106 +1093,16 @@ function equationOf(fit: { intercept: number; slope: number }): string {
   return `${fmt(fit.slope)} x ${fit.intercept >= 0 ? '+' : '−'} ${fmt(Math.abs(fit.intercept))}`;
 }
 
-function runScatter(ctx: RunContext): RunResult {
+function formatScatter(ctx: RunContext, res: RawAnalysisResult): RunResult {
   const { lang, sheet, values } = ctx;
-  const yRefs = refList(values, 'y');
-  const xRefs = refList(values, 'x');
-  if (!yRefs.length || !xRefs.length) throw new Error('req.input');
-
-  const yCols = yRefs.map((ref) => findColumn(sheet, ref));
-  const xCols = xRefs.map((ref) => findColumn(sheet, ref));
-  const missingRefs = yCols.findIndex((c) => !c) >= 0 || xCols.findIndex((c) => !c) >= 0;
-  if (missingRefs) throw new Error('req.input');
-  const ys = yCols as Column[];
-  const xs = xCols as Column[];
-  // A text or date column has no numeric pairs to plot; name it by its own label.
-  numericColumns(sheet, [...yRefs, ...xRefs]);
-
-  const mode = str(values.mode) === 'pairs' ? 'pairs' : 'each';
-  const layoutRaw = str(values.layout);
-  const layout: ScatterLayout = layoutRaw === 'panel' || layoutRaw === 'overlay' ? layoutRaw : 'individual';
-  const wantFit = values.fit === undefined ? true : bool(values.fit, true);
-  const showStats = values.stats === undefined ? true : bool(values.stats, true);
-
-  // XY Pairs takes the k-th Y with the k-th X; the two lists must line up.
-  const pairs: { y: Column; x: Column }[] = [];
-  if (mode === 'pairs') {
-    if (ys.length !== xs.length) throw new Error('res.scatterPairsCount');
-    ys.forEach((y, i) => pairs.push({ y, x: xs[i] }));
-  } else {
-    ys.forEach((y) => xs.forEach((x) => pairs.push({ y, x })));
-  }
-
-  const byCols = refList(values, 'by')
-    .map((ref) => findColumn(sheet, ref))
-    .filter((col): col is Column => Boolean(col));
+  const raw = res.values as unknown as ScatterRaw;
+  const results = raw.combos;
+  const issues = raw.issues;
+  const layout = raw.layout;
+  const wantFit = raw.wantFit;
+  const showStats = raw.showStats;
+  const byCols = refList(values, 'by').map((ref) => findColumn(sheet, ref)).filter((col): col is Column => Boolean(col));
   const byNames = byCols.map((col) => col.name || col.id);
-
-  // A wall of plots is neither readable nor cheap to draw: cap one run.
-  const MAX_COMBOS = 36;
-  if (pairs.length > MAX_COMBOS) throw new Error(`res.scatterTooMany|max=${MAX_COMBOS}`);
-
-  const results: ScatterCombo[] = [];
-  const issues: { label: string; key: string }[] = [];
-  pairs.forEach(({ y, x }) => {
-    const yName = y.name || y.id;
-    const xName = x.name || x.id;
-    const label = `${yName} vs ${xName}`;
-    const points: ScatterPoint[] = [];
-    let skipped = 0;
-    // Each X-Y combination selects its own complete rows: a pair missing X or
-    // Y is dropped for that combination only, never for its neighbours.
-    const span = Math.max(x.values.length, y.values.length);
-    for (let r = 0; r < span; r += 1) {
-      const xv = x.values[r];
-      const yv = y.values[r];
-      const blank = (xv === null || xv === undefined || xv === '') && (yv === null || yv === undefined || yv === '');
-      if (blank) continue;
-      if (typeof xv !== 'number' || typeof yv !== 'number' || !isFinite(xv) || !isFinite(yv)) {
-        skipped += 1;
-        continue;
-      }
-      // The worksheet row travels with the point: a dropped pair or a By
-      // group must not shift the rows of the points that remain (WO-09).
-      points.push(byCols.length ? { x: xv, y: yv, row: r, g: byCols.map((col) => textOf(col, r)).join(' / ') } : { x: xv, y: yv, row: r });
-    }
-    if (points.length < 2) {
-      issues.push({ label, key: 'res.insufficient' });
-      return;
-    }
-    if (!(stdev(points.map((p) => p.x)) > 0)) {
-      issues.push({ label, key: 'res.constantPredictor' });
-      return;
-    }
-    if (!(stdev(points.map((p) => p.y)) > 0)) {
-      issues.push({ label, key: 'res.zeroVariance' });
-      return;
-    }
-    let reg: ReturnType<typeof regress>;
-    try {
-      reg = regress(points.map((p) => p.y), [{ name: xName, values: points.map((p) => p.x) }]);
-    } catch {
-      issues.push({ label, key: 'res.singular' });
-      return;
-    }
-    results.push({
-      yName,
-      xName,
-      yId: y.id,
-      xId: x.id,
-      label,
-      points,
-      groups: byCols.length ? [...new Set(points.map((p) => p.g ?? ''))] : undefined,
-      fit: { intercept: reg.coefficients[0].coef, slope: reg.coefficients[1].coef },
-      r: correlation(points.map((p) => p.x), points.map((p) => p.y)),
-      r2: reg.r2,
-      p: reg.coefficients[1].p,
-      skipped,
-    });
-  });
-
-  // Nothing could be plotted: report why for the combination the user sees first.
-  if (!results.length) throw new Error(issues[0]?.key ?? 'res.insufficient');
 
   const allPoints = results.flatMap((combo) => combo.points);
   const shareX = layout === 'overlay' || bool(values.commonX, false);
@@ -1462,15 +1212,13 @@ function runScatter(ctx: RunContext): RunResult {
   const subtitle = results.length === 1
     ? results[0].label
     : `${yNames.join(', ')} vs ${xNames.join(', ')}`;
-  return { subtitle, blocks };
+  return { subtitle, blocks, ...carryOver(res) };
 }
 
-function runTimeseries(ctx: RunContext): RunResult {
-  const { sheet, values } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = numValues(sheet, values.variable).map((v) => (typeof v === 'number' ? v : NaN));
-  if (!clean(data).length) throw new Error('res.insufficient');
-  const s = summarize(data);
+function formatTimeseries(_ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const raw = res.values as unknown as TimeseriesRaw;
+  const col = raw.column;
+  const s = raw.summary;
   return {
     subtitle: col?.name ?? '',
     blocks: [
@@ -1478,163 +1226,98 @@ function runTimeseries(ctx: RunContext): RunResult {
         type: 'chart',
         chart: {
           kind: 'timeseries',
-          values: data,
+          values: raw.data,
           yLabel: col?.name ?? 'Value',
-          lsl: str(values.lsl).trim() === '' ? null : num(values.lsl, NaN),
-          usl: str(values.usl).trim() === '' ? null : num(values.usl, NaN),
-          target: str(values.target).trim() === '' ? null : num(values.target, NaN),
+          lsl: raw.lsl,
+          usl: raw.usl,
+          target: raw.target,
         },
       },
       { type: 'table', headers: ['@th.n', '@th.mean', '@th.stdev', '@th.min', '@th.max'], rows: [[fmtInt(s.n), fmt(s.mean), fmt(s.stdev), fmt(s.min), fmt(s.max)]], align: ['r', 'r', 'r', 'r', 'r'] },
     ],
+    ...carryOver(res),
   };
 }
+
 
 /* ── worksheet transforms ─────────────────────────────────────────────── */
 
-function targetName(ctx: RunContext, fallback: string): string {
-  const raw = str(ctx.values.storeIn).trim();
-  if (raw) return raw;
-  const base = fallback;
-  let i = 1;
-  let name = base;
-  while (ctx.sheet.columns.some((c) => c.name === name)) {
-    i += 1;
-    name = `${base} ${i}`;
-  }
-  return name;
-}
-
-function withColumn(sheet: Worksheet, name: string, values: (number | string | null)[]): Worksheet {
-  const rows = Math.max(rowCount(sheet), values.length);
-  const used = new Set(sheet.columns.map((c) => c.id));
-  let index = 1;
-  while (used.has(`C${index}`)) index += 1;
-  return {
-    ...sheet,
-    columns: [
-      ...sheet.columns.map((c) => ({ ...c, values: Array.from({ length: rows }, (_, i) => c.values[i] ?? null) })),
-      { id: `C${index}`, name, type: 'numeric', values: Array.from({ length: rows }, (_, i) => values[i] ?? null) },
-    ],
-  };
-}
-
-function runCalculator(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const formula = str(values.formula).trim();
-  if (!formula) throw new Error('calc.emptyFormula');
-  const outcome = evaluateFormula(formula, sheet);
-  const name = targetName(ctx, 'Result');
-  const patch = withColumn(sheet, name, outcome.values);
+function formatCalculator(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as CalculatorRaw;
+  const outcome = raw.outcome;
+  const name = raw.name;
+  const formula = raw.formula;
   const preview = outcome.values.slice(0, 8).map((v) => (v === null ? '*' : fmt(v))).join(', ');
   return {
     subtitle: `${name} = ${formula}`,
-    sheetPatch: patch,
     blocks: [
       { type: 'text', lines: [outcome.constant ? t(lang, 'res.constant', { value: fmt(outcome.values[0] ?? NaN), n: outcome.rows }) : t(lang, 'res.calcStored', { col: name, errors: outcome.errors })] },
       { type: 'table', headers: ['@th.column', 'Rows', 'Preview'], rows: [[name, fmtInt(outcome.rows), preview]], align: ['l', 'r', 'l'] },
     ],
+    ...carryOver(res),
   };
 }
 
-function runRandom(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const count = Math.max(1, Math.min(5000, Math.round(num(values.count, 30))));
-  const kind = (str(values.distribution) || 'normal') as 'normal' | 'uniform' | 'integer';
-  const generated = generateRandom({
-    kind,
-    count,
-    mean: num(values.mean, 0),
-    sd: num(values.sd, 1),
-    min: num(values.min, 0),
-    max: num(values.max, 10),
-    seed: Math.round(num(values.seed, 20261121)),
-  });
-  const name = targetName(ctx, `${kind === 'normal' ? 'Normal' : kind === 'uniform' ? 'Uniform' : 'Integer'} data`);
-  const patch = withColumn(sheet, name, generated);
+
+function formatRandom(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as RandomRaw;
+  const generated = raw.values;
+  const name = raw.name;
+  const count = raw.count;
+  const kind = raw.kind;
   return {
     subtitle: name,
-    sheetPatch: patch,
     blocks: [
       { type: 'text', lines: [t(lang, 'res.generated', { n: count, col: name, dist: kind })] },
       { type: 'table', headers: ['@th.column', 'N', '@th.mean', '@th.stdev', '@th.min', '@th.max'], rows: [[name, fmtInt(count), fmt(mean(generated)), fmt(stdev(generated)), fmt(Math.min(...generated)), fmt(Math.max(...generated))]], align: ['l', 'r', 'r', 'r', 'r', 'r'] },
     ],
+    ...carryOver(res),
   };
 }
 
-function runSort(ctx: RunContext): RunResult {
-  const { sheet, values } = ctx;
-  const keyCol = findColumn(sheet, values.column);
-  if (!keyCol) throw new Error('req.input');
-  const rows = rowCount(sheet);
-  const order = Array.from({ length: rows }, (_, i) => i).sort((a, b) => {
-    const av = keyCol.values[a];
-    const bv = keyCol.values[b];
-    if (av === null && bv === null) return 0;
-    if (av === null) return 1;
-    if (bv === null) return -1;
-    if (typeof av === 'number' && typeof bv === 'number') return bool(values.descending) ? bv - av : av - bv;
-    return String(av).localeCompare(String(bv));
-  });
-  const columns = sheet.columns.map((c) => ({ ...c, values: order.map((i) => c.values[i] ?? null) }));
-  const sortedSheet: Worksheet = { ...sheet, id: sheet.id, columns };
+
+function formatSort(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as SortRaw;
   return {
-    subtitle: keyCol.name || keyCol.id,
-    sheetPatch: sortedSheet,
-    blocks: [{ type: 'text', lines: [t(ctx.lang, 'res.sorted', { n: rows, col: keyCol.name || keyCol.id })] }],
+    subtitle: raw.keyColumn.name || raw.keyColumn.id,
+    blocks: [{ type: 'text', lines: [t(lang, 'res.sorted', { n: raw.rows, col: raw.keyColumn.name || raw.keyColumn.id })] }],
+    ...carryOver(res),
   };
 }
 
-function runStandardize(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const column = numericColumn(sheet, values.column);
-  const data = numValues(sheet, values.column);
-  const cleaned = clean(data);
-  if (cleaned.length < 2) throw new Error('res.insufficient');
-  const m = mean(cleaned);
-  const s = stdev(cleaned);
-  const z = data.map((v) => (typeof v === 'number' ? (v - m) / s : null));
-  const name = targetName(ctx, `Std ${column.name || column.id}`);
-  const patch = withColumn(sheet, name, z);
+
+function formatStandardize(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as StandardizeRaw;
+  const name = raw.name;
   return {
     subtitle: name,
-    sheetPatch: patch,
     blocks: [
-      { type: 'text', lines: [t(lang, 'res.standardized', { n: cleaned.length, col: name })] },
-      { type: 'table', headers: ['@th.column', '@th.mean', '@th.stdev'], rows: [[name, fmt(m), fmt(s)]], align: ['l', 'r', 'r'] },
+      { type: 'text', lines: [t(lang, 'res.standardized', { n: raw.n, col: name })] },
+      { type: 'table', headers: ['@th.column', '@th.mean', '@th.stdev'], rows: [[name, fmt(raw.mean), fmt(raw.stdev)]], align: ['l', 'r', 'r'] },
     ],
+    ...carryOver(res),
   };
 }
 
-function runRecode(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const column = numericColumn(sheet, values.column);
-  const data = numValues(sheet, values.column);
-  const mapping = str(values.mapping)
-    .split(',')
-    .map((part) => part.split('='))
-    .map(([from, to]) => [Number(from), Number(to)] as [number, number])
-    .filter(([from, to]) => isFinite(from) && isFinite(to));
-  if (!mapping.length) throw new Error('res.recodeNoMapping');
-  const fallbackRaw = str(values.fallback).trim();
-  const fallback = fallbackRaw === '' ? NaN : Number(fallbackRaw);
-  const name = targetName(ctx, `Recode ${column.name || column.id}`);
-  const recoded = data.map((v) => {
-    if (typeof v !== 'number') return null;
-    const hit = mapping.find(([from]) => Math.abs(from - v) < 1e-9);
-    if (hit) return hit[1];
-    return isFinite(fallback) ? fallback : v;
-  });
-  const patch = withColumn(sheet, name, recoded);
+
+function formatRecode(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as RecodeRaw;
+  const name = raw.name;
   return {
     subtitle: name,
-    sheetPatch: patch,
     blocks: [
-      { type: 'text', lines: [t(lang, 'res.recode', { n: clean(data).length, col: name })] },
-      { type: 'table', headers: ['@th.value', 'New value'], rows: mapping.map(([from, to]) => [fmt(from), fmt(to)]), align: ['r', 'r'] },
+      { type: 'text', lines: [t(lang, 'res.recode', { n: raw.n, col: name })] },
+      { type: 'table', headers: ['@th.value', 'New value'], rows: raw.mapping.map(([from, to]) => [fmt(from), fmt(to)]), align: ['r', 'r'] },
     ],
+    ...carryOver(res),
   };
 }
+
 
 /* ── P2: Gage R&R ─────────────────────────────────────────────────────── */
 
@@ -1656,28 +1339,15 @@ function cellStats(rows: GrrRow[]): Map<string, CellStat> {
   return out;
 }
 
-function runGageRR(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const partCol = findColumn(sheet, values.part);
-  const opCol = findColumn(sheet, values.operator);
-  const measCol = numericColumn(sheet, values.measurement);  if (!partCol || !opCol) throw new Error('req.input');
-  const rows: GrrRow[] = [];
-  const count = rowCount(sheet);
-  for (let r = 0; r < count; r += 1) {
-    const measurement = measCol.values[r];
-    if (typeof measurement !== 'number' || !isFinite(measurement)) continue;
-    rows.push({ part: textOf(partCol, r), operator: textOf(opCol, r), measurement });
-  }
-  if (rows.length < 6) throw new Error('res.insufficient');
-  const type = str(values.type) === 'nested' ? 'nested' : 'crossed';
-  const toleranceRaw = str(values.tolerance).trim();
-  const tolerance = toleranceRaw === '' ? NaN : Math.abs(num(toleranceRaw, NaN));
-  const studyVar = num(values.studyVar, 6);
-  const result = gageRR(rows, type, {
-    tolerance: isFinite(tolerance) ? tolerance : undefined,
-    studyVar,
-    poolInteraction: bool(values.poolInteraction, false),
-  });
+function formatGageRR(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as GageRRRaw;
+  const result = raw.result;
+  const rows = raw.rows;
+  const type = raw.type;
+  const toleranceRaw = raw.tolerance === null ? '' : String(raw.tolerance);
+  const tolerance = raw.tolerance ?? NaN;
+  const studyVar = raw.studyVar;
   const level = `${(conf(values.confidence) * 100).toFixed(0)}%`;
   const anovaRows: (string | number)[][] = result.anova.map((row) => [
     `@grr.${row.source}`,
@@ -1799,8 +1469,9 @@ function runGageRR(ctx: RunContext): RunResult {
     },
   ];
   return {
-    subtitle: `${measCol.name || measCol.id} · ${type}`,
+    subtitle: `${raw.measurement.name} · ${type}`,
     blocks,
+    ...carryOver(res),
   };
 }
 
@@ -1845,26 +1516,16 @@ function normalProbChart(data: number[], xLabel: string, height = 220): ChartSpe
   };
 }
 
-function runSixpack(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = numValues(sheet, values.variable);
-  if (clean(data).length < 5) throw new Error('res.insufficient');
-  const lslValue = str(values.lsl).trim() === '' ? null : num(values.lsl, NaN);
-  const uslValue = str(values.usl).trim() === '' ? null : num(values.usl, NaN);
-  const targetValue = str(values.target).trim() === '' ? null : num(values.target, NaN);
-  if (lslValue === null && uslValue === null) throw new Error('res.needSpec');
-  const methodRaw = str(values.sigmaMethod);
-  const sigmaMethod = methodRaw === 'z_bench' || methodRaw === 'cpk_shift' ? methodRaw : 'z_bench_shift';
-  const subgroup = Math.max(1, Math.round(num(values.subgroup, 1)));
-  const result = capabilitySixpack(data, {
-    subgroup,
-    lsl: lslValue,
-    usl: uslValue,
-    target: targetValue,
-    sigmaMethod,
-  });
-  const values2 = clean(data);
+function formatSixpack(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as SixpackRaw;
+  const result = raw.result;
+  const col = raw.column;
+  const subgroup = raw.subgroup;
+  const lslValue = result.capability.lsl;
+  const uslValue = result.capability.usl;
+  const targetValue = result.capability.target;
+  const values2 = result.values;
   let lo = Math.min(...values2);
   let hi = Math.max(...values2);
   [lslValue, uslValue, targetValue].forEach((v) => {
@@ -1976,7 +1637,7 @@ function runSixpack(ctx: RunContext): RunResult {
     },
     { type: 'text', lines: [t(lang, 'res.sixpackNote')] },
   ];
-  return { subtitle: col?.name ?? '', blocks };
+  return { subtitle: col?.name ?? '', blocks, ...carryOver(res) };
 }
 
 /* ── P2: Nonnormal capability ─────────────────────────────────────────── */
@@ -1996,22 +1657,32 @@ function logTicks(min: number, max: number): { v: number; label: string }[] {
   return out.slice(0, 9);
 }
 
-function runNonnormal(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const data = numValues(sheet, values.variable);
-  const validCount = clean(data).filter((v) => v > 0).length;
-  // Weibull / lognormal / gamma live on (0, ∞): a zero or negative value cannot
-  // be fitted, so it is excluded AND counted, never dropped in silence.
-  if (!validCount) throw new Error('nonnormal.invalidData');
-  if (validCount < 5) throw new Error('res.insufficient');
-  const raw = str(values.distribution);
-  const dist: NonnormalDist = raw === 'lognormal' || raw === 'gamma' ? raw : 'weibull';
-  const lslValue = str(values.lsl).trim() === '' ? null : num(values.lsl, NaN);
-  const uslValue = str(values.usl).trim() === '' ? null : num(values.usl, NaN);
-  const targetValue = str(values.target).trim() === '' ? null : num(values.target, NaN);
-  const result = nonnormalCapability(data, dist, { lsl: lslValue, usl: uslValue, target: targetValue });
-  const fit = result.fit;
+function formatNonnormal(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as CapNonnormalRaw;
+  const result = {
+    lsl: raw.lsl,
+    usl: raw.usl,
+    target: raw.target,
+    pp: raw.pp,
+    ppk: raw.ppk,
+    ppu: raw.ppu,
+    ppl: raw.ppl,
+    ppm: raw.ppm,
+    observedPpm: raw.observedPpm,
+    median: raw.median,
+    p00135: raw.p00135,
+    p99865: raw.p99865,
+    excluded: raw.excluded,
+  };
+  const fit = raw.fit;
+  const dist = raw.dist;
+  const col = raw.column;
+  const sorted = raw.sorted;
+  const n = sorted.length;
+  const points = raw.probplot.points;
+  const curve = raw.probplot.curve;
+  const pdfPoints = raw.pdfPoints;
   const shapeLabel = dist === 'lognormal' ? 'σ (ln)' : 'Shape';
   const scaleLabel = dist === 'lognormal' ? 'μ (ln)' : 'Scale';
   const bandText = {
@@ -2043,30 +1714,6 @@ function runNonnormal(ctx: RunContext): RunResult {
     ['Expected PPM', fmtInt(result.ppm)],
     ['Observed PPM', fmtInt(result.observedPpm)],
   ];
-  const sorted = clean(data).filter((v) => v > 0).sort((a, b) => a - b);
-  const n = sorted.length;
-  const points = sorted.map((t, i) => {
-    const f = Math.min(1 - 1e-9, Math.max(1e-9, (i + 1 - 0.3) / (n + 0.4)));
-    const y = normalInv(f);
-    return { x: dist === 'gamma' ? t : Math.log(t), y };
-  });
-  const curve: { x: number; y: number }[] = [];
-  const xLo = dist === 'gamma' ? sorted[0] : Math.log(sorted[0]);
-  const xHi = dist === 'gamma' ? sorted[n - 1] : Math.log(sorted[n - 1]);
-  for (let i = 0; i <= 80; i += 1) {
-    const x = xLo + ((xHi - xLo) * i) / 80;
-    const time = dist === 'gamma' ? x : Math.exp(x);
-    const f = Math.min(1 - 1e-9, Math.max(1e-9, fit.cdf(time)));
-    curve.push({ x, y: normalInv(f) });
-  }
-  const binWidth = histogramBins(sorted).length ? histogramBins(sorted)[0].hi - histogramBins(sorted)[0].lo : 1;
-  const pdfPoints: { x: number; y: number }[] = [];
-  const lo = Math.min(sorted[0], result.lsl ?? sorted[0]);
-  const hi = Math.max(sorted[n - 1], result.usl ?? sorted[n - 1]);
-  for (let i = 0; i <= 100; i += 1) {
-    const x = lo + ((hi - lo) * i) / 100;
-    pdfPoints.push({ x, y: fit.pdf(x) * n * binWidth });
-  }
   const blocks: Block[] = [
     {
       type: 'text',
@@ -2112,27 +1759,16 @@ function runNonnormal(ctx: RunContext): RunResult {
     },
     { type: 'text', lines: [t(lang, 'res.nonnormalNote')] },
   ];
-  return { subtitle: `${col?.name ?? ''} · ${t(lang, `dist.${dist}`)}`, blocks };
+  return { subtitle: `${col?.name ?? ''} · ${t(lang, `dist.${dist}`)}`, blocks, ...carryOver(res) };
 }
 
 /* ── P2: Xbar-S, NP, C, U charts ──────────────────────────────────────── */
 
-function runXbarS(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.variable);
-  const groupCol = findColumn(sheet, values.groups);
-  const data = numValues(sheet, values.variable);
-  const size = Math.max(2, Math.round(num(values.subgroup, 5)));
-  if (clean(data).length < size * 2) throw new Error('res.insufficient');
-  let result;
-  try {
-    result = groupCol
-      ? xbarSCharts(data, { groupIds: groupCol.values.map((v) => (v === null || v === undefined || v === '' ? null : String(v))) })
-      : xbarSCharts(data, { size });
-  } catch (error) {
-    if (error instanceof SpcValidationError) throw new Error(spcIssueText(lang, error.issues));
-    throw error;
-  }
+function formatXbarS(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as XbarSRaw;
+  const result = raw.result;
+  const col = raw.column;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -2150,32 +1786,16 @@ function runXbarS(ctx: RunContext): RunResult {
       lines: [t(lang, 'res.subgroupRule', { n: summary.size, total: summary.total, used: summary.used, skipped: summary.skipped, left: summary.leftoverRows })],
     });
   }
-  return { subtitle: `${col?.name ?? ''} · n=${groupCol ? 'varying' : size}`, blocks };
+  return { subtitle: `${col?.name ?? ''} · n=${raw.groupMode ? 'varying' : raw.size}`, blocks, ...carryOver(res) };
 }
 
-function countRows(col: Column | undefined): number[] {
-  if (!col) return [];
-  const out: number[] = [];
-  col.values.forEach((v) => {
-    if (v === null || v === undefined || v === '') return;
-    const n = typeof v === 'number' ? v : Number(v);
-    out.push(Number.isFinite(n) ? n : NaN);
-  });
-  return out;
-}
 
-function runNpChart(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.defectives);
-  const counts = countRows(col);
-  const size = Math.round(num(values.sampleSize, 100));
-  let result;
-  try {
-    result = npChart(counts, size);
-  } catch (error) {
-    if (error instanceof SpcValidationError) throw new Error(spcIssueText(lang, error.issues));
-    throw error;
-  }
+function formatNpChart(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as NpChartRaw;
+  const result = raw.result;
+  const col = raw.column;
+  const size = raw.size;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -2185,20 +1805,15 @@ function runNpChart(ctx: RunContext): RunResult {
     { type: 'chart', chart: { kind: 'control', panel: result.panels[0], yLabel: 'Defectives', xLabel: 'Sample' } },
     { type: 'text', lines: [result.rulesHit.length ? t(lang, 'res.rulesHit', { rules: result.rulesHit.join(', ') }) : t(lang, 'res.rulesNone'), t(lang, 'res.attrNote')] },
   );
-  return { subtitle: `${col.name || col.id} · n=${size}`, blocks };
+  return { subtitle: `${col.name || col.id} · n=${size}`, blocks, ...carryOver(res) };
 }
 
-function runCChart(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.defects);
-  const counts = countRows(col);
-  let result;
-  try {
-    result = cChart(counts);
-  } catch (error) {
-    if (error instanceof SpcValidationError) throw new Error(spcIssueText(lang, error.issues));
-    throw error;
-  }
+
+function formatCChart(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as CChartRaw;
+  const result = raw.result;
+  const col = raw.column;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -2208,23 +1823,15 @@ function runCChart(ctx: RunContext): RunResult {
     { type: 'chart', chart: { kind: 'control', panel: result.panels[0], yLabel: 'Defects', xLabel: 'Sample' } },
     { type: 'text', lines: [result.rulesHit.length ? t(lang, 'res.rulesHit', { rules: result.rulesHit.join(', ') }) : t(lang, 'res.rulesNone'), t(lang, 'res.attrNote')] },
   );
-  return { subtitle: col.name || col.id, blocks };
+  return { subtitle: col.name || col.id, blocks, ...carryOver(res) };
 }
 
-function runUChart(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const col = numericColumn(sheet, values.defects);
-  const sizeCol = optionalNumericColumn(sheet, values.unitSizes);
-  const counts = countRows(col);
-  const constSize = Math.round(num(values.unitSize, 1));
-  const sizes = sizeCol ? countRows(sizeCol) : counts.map(() => constSize);
-  let result;
-  try {
-    result = uChart(counts, sizes);
-  } catch (error) {
-    if (error instanceof SpcValidationError) throw new Error(spcIssueText(lang, error.issues));
-    throw error;
-  }
+
+function formatUChart(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as UChartRaw;
+  const result = raw.result;
+  const col = raw.column;
   const vRows = violationRows(result.panels);
   const blocks: Block[] = [
     { type: 'table', headers: ['@th.level', 'Center', 'UCL', 'LCL', 'Sigma', 'Signals'], rows: chartRows(result.panels), align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -2234,39 +1841,18 @@ function runUChart(ctx: RunContext): RunResult {
     { type: 'chart', chart: { kind: 'control', panel: result.panels[0], yLabel: 'Defects per unit', xLabel: 'Sample' } },
     { type: 'text', lines: [result.rulesHit.length ? t(lang, 'res.rulesHit', { rules: result.rulesHit.join(', ') }) : t(lang, 'res.rulesNone'), t(lang, 'res.attrNote')] },
   );
-  return { subtitle: col.name || col.id, blocks };
+  return { subtitle: col.name || col.id, blocks, ...carryOver(res) };
 }
+
 
 /* ── P2: Weibull reliability ──────────────────────────────────────────── */
 
-function runWeibull(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const timeCol = numericColumn(sheet, values.time);
-  const censorCol = optionalNumericColumn(sheet, values.censor);
-  const censoredIsOne = str(values.censorCode) !== '0=censored';
-  const rows: WeibullInput[] = [];
-  const total = rowCount(sheet);
-  for (let r = 0; r < total; r += 1) {
-    const time = timeCol.values[r];
-    if (typeof time !== 'number' || !isFinite(time) || time <= 0) continue;
-    let censored = false;
-    if (censorCol) {
-      const raw = censorCol.values[r];
-      if (raw === null || raw === undefined || raw === '') continue;
-      const code = typeof raw === 'number' ? raw : Number(raw);
-      if (!isFinite(code)) continue;
-      censored = censoredIsOne ? code === 1 : code === 0;
-    }
-    rows.push({ time, censored });
-  }
-  const result = fitWeibull(rows, conf(values.confidence));
-  // Lognormal alternative on the same right-censored sample, for comparison.
-  let lognormal: LognormalReliability | null = null;
-  try {
-    lognormal = fitLognormalReliability(rows);
-  } catch {
-    lognormal = null;
-  }
+function formatWeibull(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as WeibullRaw;
+  const result = raw.result;
+  const lognormal = raw.lognormal;
+  const timeCol = raw.column;
   const z = normalInv((1 + conf(values.confidence)) / 2);
   const bandText = {
     above10: t(lang, 'res.adAbove10'),
@@ -2287,20 +1873,9 @@ function runWeibull(ctx: RunContext): RunResult {
   const xHi = Math.max(...result.points.map((p) => p.x));
   const ticks = logTicks(Math.exp(xLo), Math.exp(xHi));
   const bandLevel = conf(values.confidence);
-  const ciPoints: { x: number; lo: number; hi: number }[] = [];
-  for (let i = 0; i <= 30; i += 1) {
-    const x = xLo + ((xHi - xLo) * i) / 30;
-    const band = result.ciBand(x, bandLevel);
-    ciPoints.push({ x, lo: band[0], hi: band[1] });
-  }
-  const maxTime = Math.max(...rows.map((r) => r.time));
-  const survivalPoints: { x: number; y: number }[] = [];
-  const hazardPoints: { x: number; y: number }[] = [];
-  for (let i = 0; i <= 60; i += 1) {
-    const t = (maxTime * 2.2 * i) / 60;
-    survivalPoints.push({ x: t, y: result.survival(t) });
-    hazardPoints.push({ x: t, y: result.hazard(t) });
-  }
+  const ciPoints = raw.ciBandPoints;
+  const survivalPoints = raw.survivalPoints;
+  const hazardPoints = raw.hazardPoints;
   const blocks: Block[] = [
     {
       type: 'text',
@@ -2397,18 +1972,10 @@ function runWeibull(ctx: RunContext): RunResult {
     },
     { type: 'text', lines: [t(lang, 'res.weibullNote', { z: fmt(z, 3) })] },
   ];
-  return { subtitle: timeCol.name || timeCol.id, blocks };
+  return { subtitle: timeCol.name || timeCol.id, blocks, ...carryOver(res) };
 }
 
 /* ── P2: general linear model (multi-factor ANOVA) ────────────────────── */
-
-function factorFromColumn(col: Column): ModelFactor {
-  return {
-    name: col.name || col.id,
-    kind: col.type === 'numeric' ? 'numeric' : 'categorical',
-    values: col.values,
-  };
-}
 
 function levelsOf(factor: ModelFactor, levels: Record<string, string[]>): string[] {
   if (factor.kind === 'categorical') return levels[factor.name] ?? [];
@@ -2422,31 +1989,44 @@ function levelsOf(factor: ModelFactor, levels: Record<string, string[]>): string
  * exactly the terms the engine can fit.
  */
 export function analysisTermCatalog(id: string, sheet: Worksheet, values: Record<string, unknown>): TermCatalog | null {
-  if (id !== 'glm' && id !== 'doeanalyze' && id !== 'rsmanalyze') return null;
-  const columns = refList(values, 'factors').map((ref) => findColumn(sheet, ref)).filter((col): col is Column => Boolean(col));
-  if (!columns.length) return null;
-  const factors = columns.map(factorFromColumn);
-  if (id === 'rsmanalyze') return buildRsmCatalog(factors);
-  const order = id === 'doeanalyze' ? Math.max(1, Math.min(3, Math.round(num(values.order, 2)))) : 2;
-  return buildTermCatalog(factors, order);
+  // The catalog is built by the shared core so the dialog offers exactly
+  // the terms the engine can fit. This wrapper keeps the export stable
+  // for AnalysisDialog; it performs no I/O.
+  return analysisTermCatalogShared(id, sheet, values);
 }
 
-/** The selection a run executes: hierarchy applied, strict violations refused. */
-export function runModelSelection(id: string, sheet: Worksheet, values: Record<string, unknown>) {
-  const catalog = analysisTermCatalog(id, sheet, values);
-  if (!catalog) throw new Error('res.needFactors');
-  const resolved = resolveModelSelection(catalog, values.terms, values.pooled, values.hierarchy, bool(values.interactions, true));
-  if (resolved.mode === 'strict' && resolved.hierarchy.violations.length) {
-    const missing = [...new Set(resolved.hierarchy.violations.flatMap((violation) => violation.missing))];
-    throw new Error(`model.hierarchyViolation|terms=${missing.join(', ')}`);
+
+/**
+ * The selection a run executes: hierarchy applied, strict violations
+ * refused. PURE since Phase C: the old `saveModelSettings` write is gone.
+ * The resolved settings are returned as `settingsChange`; the GUI layer
+ * (`guiRun`) persists them, the API never does.
+ */
+export function runModelSelection(id: string, sheet: Worksheet, values: Record<string, unknown>): ModelSelectionResult {
+  try {
+    return resolveModelSelectionPure(id, sheet, values);
+  } catch (error) {
+    // GUI callers (App errorText) expect the legacy string code.
+    if (error instanceof SharedExecutionError) throw new Error(legacyErrorCode(error));
+    throw error;
   }
-  saveModelSettings(id, {
-    terms: resolved.terms.map((term) => termId(term.factors)),
-    pooled: resolved.pooled.map((term) => termId(term.factors)),
-    hierarchy: resolved.mode,
-    order: id === 'doeanalyze' ? Math.max(1, Math.min(3, Math.round(num(values.order, 2)))) : 2,
-  });
-  return { catalog, ...resolved, pooledNames: resolved.pooled.map((term) => term.name) };
+}
+
+/** A structured shared-execution error back to the legacy string code the
+ *  GUI's `errorText` parses (`code` or `code|k=v`). SPC issues are rendered
+ *  to readable text by the caller (see `guiRun`). */
+export function legacyErrorCode(error: SharedExecutionError): string {
+  if (error.code === 'model.hierarchyViolation') {
+    const terms = (error.details?.terms as string[] | undefined) ?? [];
+    return `model.hierarchyViolation|terms=${terms.join(', ')}`;
+  }
+  if (error.code === 'res.numericOnly') {
+    return `res.numericOnly|col=${String(error.details?.col ?? '')}`;
+  }
+  if (error.code === 'res.scatterTooMany') {
+    return `res.scatterTooMany|max=${String(error.details?.max ?? 36)}`;
+  }
+  return error.code;
 }
 
 /* ── original vs reduced model comparison (WO-3F-05) ──────────────────── */
@@ -2557,59 +2137,10 @@ function comparisonBlocks(lang: Lang, comparison: ModelComparison, formula: stri
   return blocks;
 }
 
-function catalogModelTerms(catalog: TermCatalog): ModelTerm[] {
-  return catalog.terms.map((term) => ({ name: term.name, factors: [...term.factors] }));
-}
-
-function excludedTermNames(catalog: TermCatalog, terms: ModelTerm[]): string[] {
-  const kept = new Set(terms.map((term) => term.name));
-  return catalog.terms.filter((term) => !kept.has(term.name)).map((term) => term.name);
-}
-
-function modelFormulaOf(catalog: TermCatalog, terms: ModelTerm[], response: string): string {
-  return formulaPreview(catalog, terms.map((term) => termId(term.factors)), response);
-}
-
-/** The formula of the model actually fitted: pooled terms are no longer in it. */
-function retainedModelTerms(terms: ModelTerm[], pooled: { name: string }[] = []): ModelTerm[] {
-  const removed = new Set(pooled.map((entry) => entry.name));
-  return terms.filter((term) => !removed.has(term.name));
-}
-
 /**
  * The un-reduced model a comparison starts from: every term the dialog can
  * offer, fitted with the same rows. Null when even that fit cannot run.
  */
-function baselineFit(y: (number | null)[], factors: ModelFactor[], catalog: TermCatalog): GlmResult | null {
-  try {
-    return fitGlm(y, factors, catalogModelTerms(catalog), { allowZeroDf: true });
-  } catch {
-    return null;
-  }
-}
-
-function comparisonFor(
-  fit: GlmResult,
-  full: GlmResult | undefined,
-  fullTerms: ModelTerm[],
-  pooledNames: string[],
-  excluded: string[],
-  factors: ModelFactor[],
-  y: (number | null)[],
-  catalog: TermCatalog,
-  baseline?: GlmResult | null,
-): { comparison: ModelComparison; originalFit: GlmResult; originalTerms: ModelTerm[] } | null {
-  if (excluded.length) {
-    const original = baseline ?? baselineFit(y, factors, catalog);
-    if (!original) return null;
-    return { comparison: compareFits(original, fit, excluded), originalFit: original, originalTerms: catalogModelTerms(catalog) };
-  }
-  if (full && pooledNames.length) {
-    return { comparison: compareFits(full, fit, pooledNames), originalFit: full, originalTerms: fullTerms.map((term) => ({ ...term, factors: [...term.factors] })) };
-  }
-  return null;
-}
-
 /** Output blocks shared by every model-controlled analysis. */
 function modelControlBlocks(
   lang: Lang,
@@ -2839,31 +2370,18 @@ function interactionChart(a: ModelFactor, b: ModelFactor, y: (number | null)[], 
   };
 }
 
-function runGlm(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const response = numericColumn(sheet, values.response);
-  const refs = refList(values, 'factors');
-  const columns = refs.map((ref) => findColumn(sheet, ref)).filter((c): c is Column => Boolean(c));
-  if (!columns.length) throw new Error('res.needFactors');
-  const factors = columns.map(factorFromColumn);
-  const yValues = response.values.map((v) => (typeof v === 'number' ? v : null));
-  const model = runModelSelection('glm', sheet, values);
-  let glm;
-  let pooling;
-  try {
-    pooling = fitWithPooling(yValues, factors, model.terms, model.pooledNames, { allowZeroDf: true });
-    glm = pooling.fit;
-  } catch (error) {
-    const code = error instanceof Error ? error.message : '';
-    if (code === 'glm.noDf' || code === 'glm.noData') throw new Error('res.groupTooSmall');
-    throw error;
-  }
-  const saturated = saturatedReport(glm);
-  const terms = model.terms;
-  const excluded = excludedTermNames(model.catalog, terms);
-  const baseline = excluded.length ? baselineFit(yValues, factors, model.catalog) : null;
-  const comparison = comparisonFor(glm, pooling.full, model.terms, model.pooledNames, excluded, factors, yValues, model.catalog, baseline);
-  const formula = modelFormulaOf(model.catalog, retainedModelTerms(terms, pooling.pooled), response.name || response.id);
+function formatGlm(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang, values } = ctx;
+  const raw = res.values as unknown as GlmRaw;
+  const glm = raw.glm;
+  const pooling = raw.pooling;
+  const saturated = raw.saturated;
+  const comparison = raw.comparison;
+  const formula = raw.formula;
+  const response = raw.response;
+  const factors = raw.factors;
+  const yValues = raw.yValues;
+  const model = raw.selection;
   const anovaRows: (string | number)[][] = glm.terms.map((term) => [
     term.name,
     fmtInt(term.df),
@@ -2933,44 +2451,7 @@ function runGlm(ctx: RunContext): RunResult {
     }, model.hierarchy, model.mode, model.catalog),
     { type: 'chartgrid', charts },
   ];
-  const control = {
-    hierarchy: model.mode,
-    excluded,
-    pooling: model.pooledNames.length
-      ? pooling.pooled.map((term) => ({ term: term.name, df: term.df, ss: term.ss, estimable: term.estimable }))
-      : [],
-    fitMethod: 'glm' as const,
-    formula,
-  };
-  const modelDraft = draftFromGlm({
-    glm,
-    factors,
-    terms,
-    response: { id: response.id, name: response.name || response.id, values: response.values },
-    kind: 'glm',
-    sheet,
-    analysisId: 'glm',
-    control,
-  });
-  const modelOriginal = comparison
-    ? draftFromGlm({
-      glm: comparison.originalFit,
-      factors,
-      terms: comparison.originalTerms,
-      response: { id: response.id, name: response.name || response.id, values: response.values },
-      kind: 'glm',
-      sheet,
-      analysisId: 'glm',
-      control: {
-        hierarchy: model.mode,
-        excluded: [],
-        pooling: [],
-        fitMethod: 'glm',
-        formula: modelFormulaOf(model.catalog, comparison.originalTerms, response.name || response.id),
-      },
-    })
-    : undefined;
-  return { subtitle: `${response.name || response.id} · ${factors.map((f) => f.name).join(' × ')}`, blocks, modelDraft, ...(modelOriginal ? { modelOriginal } : {}) };
+  return { subtitle: `${response.name} · ${factors.map((f) => f.name).join(' × ')}`, blocks, ...carryOver(res) };
 }
 
 /* ── P2: DOE ──────────────────────────────────────────────────────────── */
@@ -2987,52 +2468,44 @@ function designTable(runs: { std: number; run: number; ptType: string; levels: n
   };
 }
 
-function runDoeCreate(ctx: RunContext): RunResult {
-  const { values, lang } = ctx;
-  const k = Math.round(num(values.factors, 3));
-  const centers = Math.max(0, Math.round(num(values.centers, 0)));
-  const replicates = Math.max(1, Math.round(num(values.replicates, 1)));
-  const randomize = bool(values.randomize, true);
-  const seed = Math.round(num(values.seed, 20261122));
-  const runs = factorialDesign(k, centers, replicates, randomize, seed);
-  const names = ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, k);
-  const sheet = designWorksheet(runs, names, `2^${k} Design`);
+function formatDoeCreate(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as DoeCreateRaw;
+  const runs = raw.runs;
+  const names = raw.names;
+  const k = raw.k;
+  const centers = raw.centers;
+  const replicates = raw.replicates;
+  const randomize = raw.randomize;
   return {
-    subtitle: `2^${k} · ${runs.length} runs`,
-    newSheet: sheet,
+    subtitle: t(lang, 'res.doeTitle', { k: fmtInt(k), runs: fmtInt(runs.length) }),
     blocks: [
       {
         type: 'text',
         lines: [
-          t(lang, 'res.designCreated', { k, runs: runs.length, centers, replicates, order: randomize ? t(lang, 'res.randomOrder') : t(lang, 'res.standardOrder') }),
-          t(lang, 'res.designCodedNote'),
-          t(lang, 'res.designYNote'),
+          t(lang, 'res.doeInfo', { k: fmtInt(k), runs: fmtInt(runs.length), centers: fmtInt(centers), rep: fmtInt(replicates) }),
+          t(lang, 'res.randomize', { v: randomize ? t(lang, 'yes') : t(lang, 'no') }),
         ],
       },
       designTable(runs, names),
     ],
+    ...carryOver(res),
   };
 }
 
-function runDoeAnalyze(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const response = numericColumn(sheet, values.response);
-  const refs = refList(values, 'factors');
-  const columns = refs.map((ref) => findColumn(sheet, ref)).filter((c): c is Column => Boolean(c));
-  if (columns.length < 2) throw new Error('res.needFactors');
-  const order = Math.max(1, Math.min(3, Math.round(num(values.order, 2))));
-  const factors = columns.map(factorFromColumn);
-  const yValues = response.values.map((v) => (typeof v === 'number' ? v : null));
-  const model = runModelSelection('doeanalyze', sheet, values);
-  let analysis;
-  try {
-    analysis = analyzeFactorial(yValues, factors, order, { terms: model.terms, pooled: model.pooledNames, allowZeroDf: true });
-  } catch (error) {
-    const code = error instanceof Error ? error.message : '';
-    if (code === 'glm.noDf' || code === 'glm.noData') throw new Error('res.doeNoDf');
-    throw error;
-  }
+
+function formatDoeAnalyze(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as DoeAnalyzeRaw;
+  const analysis = raw.analysis;
   const glm = analysis.glm;
+  const response = raw.response;
+  const factors = raw.factors;
+  const yValues = raw.yValues;
+  const model = raw.selection;
+  const order = raw.order;
+  const comparison = raw.comparison;
+  const formula = raw.formula;
   const effectRows = analysis.effects.map((e) => [
     e.term,
     Number.isFinite(e.effect) ? fmt(e.effect, 4) : '—',
@@ -3054,7 +2527,7 @@ function runDoeAnalyze(ctx: RunContext): RunResult {
   anovaRows.push([t(lang, '@th.total'), fmtInt(glm.dfe + glm.rank - 1), fmt(glm.ssTotal), '—', '—', '—', '—']);
   const lenthMe = analysis.saturated?.lenth.available ? analysis.saturated.lenth.result?.me : undefined;
   const grand = mean(clean(yValues));
-  const effectModel: EffectChartModel = { fitted: glm.fitted, mse: glm.mse, dfe: glm.dfe, showCi: bool(values.ci, true) };
+  const effectModel: EffectChartModel = { fitted: glm.fitted, mse: glm.mse, dfe: glm.dfe, showCi: raw.showCi };
   const charts: { title: string; chart: ChartSpec }[] = [
     ...effectCharts(analysis.effects, { dfe: glm.dfe, lenthMe }, lang),
     ...factors.map((factor) => mainEffectChart(factor, yValues, glm.design.levels, grand, factor.name, lang, effectModel)),
@@ -3062,70 +2535,21 @@ function runDoeAnalyze(ctx: RunContext): RunResult {
   for (let i = 0; i < factors.length; i += 1) {
     for (let j = i + 1; j < factors.length; j += 1) charts.push(interactionChart(factors[i], factors[j], yValues, glm.design.levels, lang));
   }
-  const excluded = excludedTermNames(model.catalog, model.terms);
-  const baseline = excluded.length ? baselineFit(yValues, analysis.codedFactors, model.catalog) : null;
-  const comparison = comparisonFor(glm, analysis.pooling?.full, model.terms, analysis.pooling?.pooled.map((term) => term.name) ?? [], excluded, analysis.codedFactors, yValues, model.catalog, baseline);
-  const formula = modelFormulaOf(model.catalog, retainedModelTerms(model.terms, analysis.pooling?.pooled), response.name || response.id);
   // Effects before pooling, drawn the same way, so the reader can see what the
   // reduced model changed instead of having to imagine the original fit.
   let beforePooling: { title: string; chart: ChartSpec }[] = [];
-  if (analysis.pooling) {
-    try {
-      const full = analyzeFactorial(yValues, factors, order, { terms: model.terms, allowZeroDf: true });
-      const fullLenth = full.saturated?.lenth.available ? full.saturated.lenth.result?.me : undefined;
-      beforePooling = effectCharts(full.effects, {
-        dfe: full.glm.dfe,
-        lenthMe: fullLenth,
-        titles: { pareto: '@chart.paretoBeforePooling', normal: '@chart.normalBeforePooling', half: '@chart.halfNormalBeforePooling' },
-      }, lang);
-    } catch {
-      beforePooling = [];
-    }
+  if (raw.beforePooling) {
+    const full = raw.beforePooling;
+    const fullLenth = full.saturated?.lenth.available ? full.saturated.lenth.result?.me : undefined;
+    beforePooling = effectCharts(full.effects, {
+      dfe: full.glm.dfe,
+      lenthMe: fullLenth,
+      titles: { pareto: '@chart.paretoBeforePooling', normal: '@chart.normalBeforePooling', half: '@chart.halfNormalBeforePooling' },
+    }, lang);
   }
-  // A 2-level design is analysed in CODED units, so the stored model says so.
-  const control = {
-    hierarchy: model.mode,
-    excluded,
-    pooling: analysis.pooling
-      ? analysis.pooling.pooled.map((term) => ({ term: term.name, df: term.df, ss: term.ss, estimable: term.estimable }))
-      : [],
-    fitMethod: 'glm' as const,
-    formula,
-  };
-  const modelDraft = draftFromGlm({
-    glm,
-    factors,
-    terms: termsFromDesign(glm),
-    response: { id: response.id, name: response.name || response.id, values: response.values },
-    kind: 'doe',
-    codingMode: 'coded',
-    sheet,
-    analysisId: 'doeanalyze',
-    control,
-  });
-  const modelOriginal = comparison
-    ? draftFromGlm({
-      glm: comparison.originalFit,
-      factors,
-      terms: comparison.originalTerms,
-      response: { id: response.id, name: response.name || response.id, values: response.values },
-      kind: 'doe',
-      codingMode: 'coded',
-      sheet,
-      analysisId: 'doeanalyze',
-      control: {
-        hierarchy: model.mode,
-        excluded: [],
-        pooling: [],
-        fitMethod: 'glm',
-        formula: modelFormulaOf(model.catalog, comparison.originalTerms, response.name || response.id),
-      },
-    })
-    : undefined;
   return {
-    subtitle: `${response.name || response.id} · 2^${factors.length}`,
-    modelDraft,
-    ...(modelOriginal ? { modelOriginal } : {}),
+    subtitle: `${response.name} · 2^${factors.length}`,
+    ...carryOver(res),
     blocks: [
       { type: 'text', lines: [t(lang, 'res.doeAnalysisInfo', { response: response.name || response.id, order, n: glm.n }), t(lang, 'res.effectNote')] },
       { type: 'table', title: tableTitle('res.effectsTable'), headers: ['@th.term', '@th.effect', '@th.coef', '@th.seCoef', '@th.t', '@th.p'], rows: effectRows, align: ['l', 'r', 'r', 'r', 'r', 'r'] },
@@ -3147,53 +2571,41 @@ function runDoeAnalyze(ctx: RunContext): RunResult {
   };
 }
 
-function runRsmCreate(ctx: RunContext): RunResult {
-  const { values, lang } = ctx;
-  const kind = str(values.design) === 'bbd' ? 'bbd' : 'ccd';
-  const centers = Math.max(1, Math.round(num(values.centers, 5)));
-  const randomize = bool(values.randomize, true);
-  const seed = Math.round(num(values.seed, 20261122));
-  const runs = kind === 'bbd'
-    ? boxBehnkenDesign(centers, randomize, seed)
-    : ccdDesign(Math.max(2, Math.min(5, Math.round(num(values.factors, 2)))), centers, randomize, seed);
-  const k = runs[0]?.levels.length ?? 2;
-  const names = ['A', 'B', 'C', 'D', 'E'].slice(0, k);
-  const sheet = designWorksheet(runs, names, kind === 'bbd' ? 'Box-Behnken' : 'CCD');
+function formatRsmCreate(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as RsmCreateRaw;
+  const kind = raw.kind;
+  const centers = raw.centers;
+  const randomize = raw.randomize;
+  const runs = raw.runs;
+  const names = raw.names;
   return {
-    subtitle: `${kind.toUpperCase()} · ${runs.length} runs`,
-    newSheet: sheet,
+    subtitle: t(lang, 'res.rsmTitle', { kind, runs: fmtInt(runs.length) }),
     blocks: [
       {
         type: 'text',
         lines: [
-          t(lang, 'res.rsmCreated', { design: kind === 'bbd' ? 'Box–Behnken' : 'Central composite', runs: runs.length, centers, order: randomize ? t(lang, 'res.randomOrder') : t(lang, 'res.standardOrder') }),
-          t(lang, 'res.designCodedNote'),
-          t(lang, 'res.designYNote'),
+          t(lang, 'res.rsmInfo', { kind, runs: fmtInt(runs.length), centers: fmtInt(centers) }),
+          t(lang, 'res.randomize', { v: randomize ? t(lang, 'yes') : t(lang, 'no') }),
         ],
       },
       designTable(runs, names),
     ],
+    ...carryOver(res),
   };
 }
 
-function runRsmAnalyze(ctx: RunContext): RunResult {
-  const { sheet, values, lang } = ctx;
-  const response = numericColumn(sheet, values.response);
-  const refs = refList(values, 'factors');
-  const columns = refs.map((ref) => findColumn(sheet, ref)).filter((c): c is Column => Boolean(c));
-  if (columns.length < 2) throw new Error('res.needFactors');
-  const factors = columns.map(factorFromColumn);
-  const yValues = response.values.map((v) => (typeof v === 'number' ? v : null));
-  const selection = runModelSelection('rsmanalyze', sheet, values);
-  let analysis;
-  try {
-    analysis = analyzeRsm(yValues, factors, { terms: selection.terms, pooled: selection.pooledNames, allowZeroDf: true });
-  } catch (error) {
-    const code = error instanceof Error ? error.message : '';
-    if (code === 'glm.noDf' || code === 'glm.noData') throw new Error('res.doeNoDf');
-    throw error;
-  }
+
+function formatRsmAnalyze(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as RsmAnalyzeRaw;
+  const analysis = raw.analysis;
   const glm = analysis.glm;
+  const response = raw.response;
+  const factors = raw.factors;
+  const selection = raw.selection;
+  const comparison = raw.comparison;
+  const formula = raw.formula;
   const modelF = isFinite(glm.mse) && glm.mse > 0 ? (glm.ssModel / Math.max(1, glm.dfModel)) / glm.mse : NaN;
   const modelP = isFinite(modelF) ? fmtP(1 - fCdf(modelF, glm.dfModel, glm.dfe)) : '—';
   const anovaRows: (string | number)[][] = [
@@ -3223,21 +2635,11 @@ function runRsmAnalyze(ctx: RunContext): RunResult {
     Number.isFinite(glm.t[i]) ? fmt(glm.t[i], 3) : '—',
     Number.isFinite(glm.p[i]) ? fmtP(glm.p[i]) : '—',
   ]);
-  const excluded = excludedTermNames(selection.catalog, selection.terms);
-  const squares: ModelFactor[] = factors.map((factor) => ({
-    name: `${factor.name}²`,
-    kind: 'numeric',
-    values: factor.values.map((value) => (typeof value === 'number' ? value * value : null)),
-  }));
-  const fitFactors = [...factors, ...squares];
-  const baseline = excluded.length ? baselineFit(yValues, fitFactors, selection.catalog) : null;
-  const comparison = comparisonFor(glm, analysis.pooling?.full, selection.terms, selection.pooledNames, excluded, fitFactors, yValues, selection.catalog, baseline);
-  const formula = modelFormulaOf(selection.catalog, retainedModelTerms(selection.terms, analysis.pooling?.pooled), response.name || response.id);
   // The contour view carries the fitted model so the Phase 2 drawer can change
   // the factor pair, holdings and units without refitting, and it starts at the
   // measured default resolution (101 × 101) with filled bands plus iso-lines.
-  const model = buildRsmModel(glm, factors, analysis.stationary);
-  const surface = rsmPredictSurface(model, { resolution: 101, unitMode: 'coded', includeDesignPoints: true });
+  const model = raw.model;
+  const surface = raw.surface;
   const blocks: Block[] = [
     {
       type: 'text',
@@ -3307,100 +2709,27 @@ function runRsmAnalyze(ctx: RunContext): RunResult {
       caption: t(lang, 'res.contourNote'),
     },
   ];
-  const modelDraft = draftFromRsmPayload(model, {
-    response: { id: response.id, name: response.name || response.id },
-    sheet,
-    analysisId: 'rsmanalyze',
-    control: {
-      hierarchy: selection.mode,
-      excluded,
-      pooling: analysis.pooling
-        ? analysis.pooling.pooled.map((term) => ({ term: term.name, df: term.df, ss: term.ss, estimable: term.estimable }))
-        : [],
-      fitMethod: 'rsm',
-      formula,
-    },
-  });
-  const modelOriginal = comparison
-    ? draftFromGlm({
-      glm: comparison.originalFit,
-      factors: fitFactors,
-      terms: comparison.originalTerms,
-      response: { id: response.id, name: response.name || response.id, values: response.values },
-      kind: 'rsm',
-      codingMode: 'coded',
-      sheet,
-      analysisId: 'rsmanalyze',
-      control: {
-        hierarchy: selection.mode,
-        excluded: [],
-        pooling: [],
-        fitMethod: 'rsm',
-        formula: modelFormulaOf(selection.catalog, comparison.originalTerms, response.name || response.id),
-      },
-    })
-    : undefined;
   return {
-    subtitle: `${response.name || response.id} · RSM`,
+    subtitle: `${response.name} · RSM`,
     blocks,
-    modelDraft,
-    ...(modelOriginal ? { modelOriginal } : {}),
+    ...carryOver(res),
   };
 }
 
 /* ── P2: power and sample size ────────────────────────────────────────── */
 
-function runPowerAnalysis(ctx: RunContext, method: PowerMethod): RunResult {
-  const { values, lang } = ctx;
-  const solveRaw = str(values.solveFor);
-  const solveFor: PowerSpec['solveFor'] = solveRaw === 'power' ? 'power' : solveRaw === 'difference' ? 'difference' : 'n';
-  // The dialog contract is percentages, including entries below 1%.
-  const alphaText = typeof values.alpha === 'number' ? String(values.alpha) : str(values.alpha).trim();
-  const alphaPercent = alphaText === '' ? 5 : Number(alphaText);
-  if (!Number.isFinite(alphaPercent) || alphaPercent < 0.001 || alphaPercent > 50) {
-    throw new Error('res.powerInvalidAlpha');
-  }
-  const alpha = alphaPercent / 100;
+function formatPower(ctx: RunContext, res: RawAnalysisResult): RunResult {
+  const { lang } = ctx;
+  const raw = res.values as unknown as PowerRaw;
+  const method = raw.method;
+  const spec = raw.spec;
+  const solution = raw.solution;
+  const curve = raw.curve;
+  const targetPower = raw.targetPower;
+  const alpha = spec.alpha;
   const isProp = method === 'oneProp' || method === 'twoProp';
-  const p1 = Math.min(0.9999, Math.max(0.0001, num(values.p1, 0.5)));
-  const p2 = Math.min(0.9999, Math.max(0.0001, num(values.p2, 0.6)));
-  const spec: PowerSpec = {
-    method,
-    solveFor,
-    alpha,
-    alternative: alt(values.alternative),
-    sd: Math.max(1e-9, num(values.sd, 1)),
-    groups: Math.max(2, Math.round(num(values.groups, 3))),
-    p1,
-    p2,
-  };
-  const nText = str(values.n).trim();
-  if (nText !== '') spec.n = Math.max(2, Math.round(Number(nText)));
-  const powerText = str(values.power).trim();
-  const targetPower = powerText === '' ? 0.9 : Math.min(0.9999, Math.max(0.01, Number(powerText) / 100));
-  spec.power = targetPower;
-  const diffText = str(values.difference).trim();
-  const baseDifference = isProp ? p2 - p1 : num(values.difference, 1);
-  if (solveFor !== 'difference') {
-    // The SIGN is evidence about the alternative: a negative δ under 'greater'
-    // must not be silently mirrored into the high-power positive case.
-    if (diffText !== '') spec.difference = Number(diffText);
-    else if (isProp) spec.difference = baseDifference;
-    else if (diffText === '') throw new Error('res.powerNeedDifference');
-  }
-  if (solveFor === 'n' && spec.difference === undefined) throw new Error('res.powerNeedDifference');
-  if (solveFor === 'power' && spec.n === undefined) throw new Error('res.powerNeedN');
-  if (solveFor === 'difference' && spec.n === undefined) throw new Error('res.powerNeedN');
-  let solution;
-  try {
-    solution = solvePower(spec);
-  } catch (error) {
-    const code = error instanceof Error ? error.message : '';
-    if (code === 'power.unreachable') throw new Error('res.powerUnreachable');
-    throw new Error('res.powerFailed');
-  }
+  const p1 = raw.p1;
   const difference = solution.difference;
-  const curve = powerCurve({ ...spec, n: solution.n, power: targetPower }, difference, 30);
   const rows: (string | number)[][] = [
     [fmtInt(solution.n), `${(solution.power * 100).toFixed(2)}%`, fmt(difference, 4), `${Number((solution.alpha * 100).toFixed(5))}%`],
   ];
@@ -3410,10 +2739,10 @@ function runPowerAnalysis(ctx: RunContext, method: PowerMethod): RunResult {
     const comparison = p1 + difference;
     notes.push(t(lang, 'res.powerProportions', { p1: fmt(p1, 3), p2: fmt(comparison, 3) }));
   }
-  if (solution.power < alpha + 1e-12 && solveFor === 'power') notes.push(t(lang, 'res.powerBelowAlpha'));
-  if (solution.oppositeDifference !== undefined && solveFor === 'difference') {
-    // p₀ away from 0.5 leaves the two directions of a two-sided test unequal: the
-    // table shows the smaller |d|, and the other direction's threshold is here.
+  if (solution.power < alpha + 1e-12 && spec.solveFor === 'power') notes.push(t(lang, 'res.powerBelowAlpha'));
+  if (solution.oppositeDifference !== undefined && spec.solveFor === 'difference') {
+    // p₀ away from 0.5 leaves the two directions of a two-sided test unequal:
+    // the table shows the smaller |d|, and the other direction's threshold is here.
     const opposite = p1 + solution.oppositeDifference;
     notes.push(t(lang, 'res.powerOppositeDifference', {
       difference: `${solution.oppositeDifference > 0 ? '+' : ''}${fmt(solution.oppositeDifference, 4)}`,
@@ -3424,9 +2753,9 @@ function runPowerAnalysis(ctx: RunContext, method: PowerMethod): RunResult {
   if (method === 'anova') notes.push(t(lang, 'res.powerAnovaAssumption', { groups: spec.groups ?? 2 }));
   if (method === 'twoT') notes.push(t(lang, 'res.powerTwoSampleNote'));
   if (method === 'paired') notes.push(t(lang, 'res.powerPairedNote'));
-  if (solveFor === 'n') notes.push(t(lang, 'res.powerSolvedN'));
-  if (solveFor === 'power') notes.push(t(lang, 'res.powerSolvedPower'));
-  if (solveFor === 'difference') notes.push(t(lang, 'res.powerSolvedDifference'));
+  if (spec.solveFor === 'n') notes.push(t(lang, 'res.powerSolvedN'));
+  if (spec.solveFor === 'power') notes.push(t(lang, 'res.powerSolvedPower'));
+  if (spec.solveFor === 'difference') notes.push(t(lang, 'res.powerSolvedDifference'));
   return {
     subtitle: t(lang, `power.${method}`),
     blocks: [
@@ -3446,13 +2775,15 @@ function runPowerAnalysis(ctx: RunContext, method: PowerMethod): RunResult {
           xLabel: t(lang, 'res.sampleSizeAxis'),
           yLabel: t(lang, '@th.power'),
           refLines: [{ y: targetPower, label: `${(targetPower * 100).toFixed(0)}%` }],
-          markers: solveFor === 'n' ? [{ x: solution.n, y: solution.power, label: `n ${solution.n}` }] : undefined,
+          markers: spec.solveFor === 'n' ? [{ x: solution.n, y: solution.power, label: `n ${solution.n}` }] : undefined,
           height: 250,
         },
       },
     ],
+    ...carryOver(res),
   };
 }
+
 
 /* ── registry ─────────────────────────────────────────────────────────── */
 
@@ -3478,13 +2809,13 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'variables', label: 'slot.variables', kind: 'vars', required: true },
       { key: 'by', label: 'slot.by', kind: 'vars' },
     ],
-    run: runDescriptive,
+    run: (ctx) => guiRun('desc', ctx),
   },
   {
     id: 'normality',
     titleKey: 'an.normality',
     slots: [{ key: 'variable', label: 'slot.variable', kind: 'col', required: true }],
-    run: runNormality,
+    run: (ctx) => guiRun('normality', ctx),
   },
   {
     id: 't1',
@@ -3496,7 +2827,7 @@ export const ANALYSES: AnalysisDef[] = [
       altSlot,
       { key: 'chart', label: 'opt.normalCurve', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runT1,
+    run: (ctx) => guiRun('t1', ctx),
   },
   {
     id: 't2',
@@ -3509,7 +2840,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'welch', label: 'opt.welch', kind: 'check', group: 'options', defaultValue: true },
       { key: 'chart', label: 'opt.boxplot', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runT2,
+    run: (ctx) => guiRun('t2', ctx),
   },
   {
     id: 'paired',
@@ -3522,7 +2853,7 @@ export const ANALYSES: AnalysisDef[] = [
       altSlot,
       { key: 'chart', label: 'opt.normalCurve', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runPaired,
+    run: (ctx) => guiRun('paired', ctx),
   },
   {
     id: 'anova',
@@ -3532,7 +2863,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'factor', label: 'slot.variable', kind: 'col', required: true },
       confidenceSlot,
     ],
-    run: runAnova,
+    run: (ctx) => guiRun('anova', ctx),
   },
   {
     id: 'regression',
@@ -3542,7 +2873,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'predictors', label: 'slot.predictors', kind: 'vars', required: true },
       { key: 'fourInOne', label: 'opt.fourInOne', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runRegression,
+    run: (ctx) => guiRun('regression', ctx),
   },
   {
     id: 'polyreg',
@@ -3553,13 +2884,13 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'degree', label: 'slot.degree', kind: 'num', group: 'options', defaultValue: 2, min: 2, max: 3, step: 1 },
       { key: 'fourInOne', label: 'opt.fourInOne', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runPolyRegression,
+    run: (ctx) => guiRun('polyreg', ctx),
   },
   {
     id: 'imr',
     titleKey: 'an.imr',
     slots: [{ key: 'variable', label: 'slot.variable', kind: 'col', required: true }],
-    run: runImr,
+    run: (ctx) => guiRun('imr', ctx),
   },
   {
     id: 'xbarr',
@@ -3568,7 +2899,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'variable', label: 'slot.variable', kind: 'col', required: true },
       { key: 'subgroup', label: 'slot.subgroup', kind: 'num', group: 'options', defaultValue: 5, min: 2, max: 10, step: 1 },
     ],
-    run: runXbarR,
+    run: (ctx) => guiRun('xbarr', ctx),
   },
   {
     id: 'pchart',
@@ -3578,7 +2909,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'sizes', label: 'slot.sampleSize', kind: 'col' },
       { key: 'sampleSize', label: 'slot.subgroup', kind: 'num', group: 'options', defaultValue: 100, min: 1, step: 1 },
     ],
-    run: runPChart,
+    run: (ctx) => guiRun('pchart', ctx),
   },
   {
     id: 'capability',
@@ -3602,13 +2933,13 @@ export const ANALYSES: AnalysisDef[] = [
       },
       { key: 'subgroup', label: 'slot.subgroup', kind: 'num', group: 'options', defaultValue: 1, min: 1, max: 10, step: 1 },
     ],
-    run: runCapability,
+    run: (ctx) => guiRun('capability', ctx),
   },
   {
     id: 'pareto',
     titleKey: 'an.pareto',
     slots: [{ key: 'category', label: 'slot.variable', kind: 'col', required: true }],
-    run: runPareto,
+    run: (ctx) => guiRun('pareto', ctx),
   },
   {
     id: 'histogram',
@@ -3621,7 +2952,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'target', label: 'slot.target', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'normal', label: 'opt.normalCurve', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runHistogram,
+    run: (ctx) => guiRun('histogram', ctx),
   },
   {
     id: 'boxplot',
@@ -3630,7 +2961,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'variables', label: 'slot.variables', kind: 'vars', required: true },
       { key: 'by', label: 'slot.by', kind: 'vars' },
     ],
-    run: runBoxplot,
+    run: (ctx) => guiRun('boxplot', ctx),
   },
   {
     id: 'scatter',
@@ -3666,7 +2997,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'fit', label: 'opt.fitLine', kind: 'check', group: 'graphs', defaultValue: true },
       { key: 'stats', label: 'opt.scatterStats', kind: 'check', group: 'graphs', defaultValue: true },
     ],
-    run: runScatter,
+    run: (ctx) => guiRun('scatter', ctx),
   },
   {
     id: 'timeseries',
@@ -3677,7 +3008,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'usl', label: 'slot.usl', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'target', label: 'slot.target', kind: 'text', group: 'options', defaultValue: '' },
     ],
-    run: runTimeseries,
+    run: (ctx) => guiRun('timeseries', ctx),
   },
   {
     id: 'calculator',
@@ -3686,7 +3017,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'formula', label: 'slot.formula', kind: 'text', required: true, defaultValue: 'C1 * 2 + 1' },
       { key: 'storeIn', label: 'slot.storeIn', kind: 'text', defaultValue: 'Result' },
     ],
-    run: runCalculator,
+    run: (ctx) => guiRun('calculator', ctx),
   },
   {
     id: 'random',
@@ -3711,7 +3042,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'seed', label: 'slot.seed', kind: 'num', group: 'options', defaultValue: 20261121 },
       { key: 'storeIn', label: 'slot.storeIn', kind: 'text', group: 'options', defaultValue: 'Random data' },
     ],
-    run: runRandom,
+    run: (ctx) => guiRun('random', ctx),
   },
   {
     id: 'sort',
@@ -3720,7 +3051,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'column', label: 'slot.sortBy', kind: 'col', required: true },
       { key: 'descending', label: 'opt.descending', kind: 'check', group: 'options', defaultValue: false },
     ],
-    run: runSort,
+    run: (ctx) => guiRun('sort', ctx),
   },
   {
     id: 'standardize',
@@ -3729,7 +3060,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'column', label: 'slot.column', kind: 'col', required: true },
       { key: 'storeIn', label: 'slot.storeIn', kind: 'text', group: 'options', defaultValue: '' },
     ],
-    run: runStandardize,
+    run: (ctx) => guiRun('standardize', ctx),
   },
   {
     id: 'recode',
@@ -3740,7 +3071,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'fallback', label: 'slot.fallback', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'storeIn', label: 'slot.storeIn', kind: 'text', group: 'options', defaultValue: '' },
     ],
-    run: runRecode,
+    run: (ctx) => guiRun('recode', ctx),
   },
 
   /* ── P2 analyses ──────────────────────────────────────────────────── */
@@ -3767,7 +3098,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'poolInteraction', label: 'opt.poolInteraction', kind: 'check', group: 'options', defaultValue: false },
       confidenceSlot,
     ],
-    run: runGageRR,
+    run: (ctx) => guiRun('gagerr', ctx),
   },
   {
     id: 'sixpack',
@@ -3793,7 +3124,7 @@ export const ANALYSES: AnalysisDef[] = [
         ],
       },
     ],
-    run: runSixpack,
+    run: (ctx) => guiRun('sixpack', ctx),
   },
   {
     id: 'capnonnormal',
@@ -3815,7 +3146,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'usl', label: 'slot.usl', kind: 'text', group: 'options', defaultValue: '' },
       { key: 'target', label: 'slot.target', kind: 'text', group: 'options', defaultValue: '' },
     ],
-    run: runNonnormal,
+    run: (ctx) => guiRun('capnonnormal', ctx),
   },
   {
     id: 'xbars',
@@ -3825,7 +3156,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'subgroup', label: 'slot.subgroup', kind: 'num', group: 'options', defaultValue: 5, min: 2, max: 25, step: 1 },
       { key: 'groups', label: 'slot.subgroupId', kind: 'col', group: 'options' },
     ],
-    run: runXbarS,
+    run: (ctx) => guiRun('xbars', ctx),
   },
   {
     id: 'npchart',
@@ -3834,13 +3165,13 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'defectives', label: 'slot.defectives', kind: 'col', required: true },
       { key: 'sampleSize', label: 'slot.subgroup', kind: 'num', defaultValue: 100, min: 1, step: 1 },
     ],
-    run: runNpChart,
+    run: (ctx) => guiRun('npchart', ctx),
   },
   {
     id: 'cchart',
     titleKey: 'an.cchart',
     slots: [{ key: 'defects', label: 'slot.defectCounts', kind: 'col', required: true }],
-    run: runCChart,
+    run: (ctx) => guiRun('cchart', ctx),
   },
   {
     id: 'uchart',
@@ -3850,7 +3181,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'unitSizes', label: 'slot.unitSizes', kind: 'col' },
       { key: 'unitSize', label: 'slot.unitSize', kind: 'num', group: 'options', defaultValue: 1, min: 1, step: 1 },
     ],
-    run: runUChart,
+    run: (ctx) => guiRun('uchart', ctx),
   },
   {
     id: 'glm',
@@ -3862,7 +3193,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'interactions', label: 'opt.interactions', kind: 'check', group: 'options', defaultValue: true },
       confidenceSlot,
     ],
-    run: runGlm,
+    run: (ctx) => guiRun('glm', ctx),
   },
   {
     id: 'doecreate',
@@ -3874,7 +3205,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'randomize', label: 'opt.randomize', kind: 'check', group: 'options', defaultValue: true },
       { key: 'seed', label: 'slot.seed', kind: 'num', group: 'options', defaultValue: 20261122 },
     ],
-    run: runDoeCreate,
+    run: (ctx) => guiRun('doecreate', ctx),
   },
   {
     id: 'doeanalyze',
@@ -3897,7 +3228,7 @@ export const ANALYSES: AnalysisDef[] = [
       },
       { key: 'ci', label: 'doe.mainEffectCi', kind: 'check', group: 'options', defaultValue: true },
     ],
-    run: runDoeAnalyze,
+    run: (ctx) => guiRun('doeanalyze', ctx),
   },
   {
     id: 'rsmcreate',
@@ -3918,7 +3249,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'randomize', label: 'opt.randomize', kind: 'check', group: 'options', defaultValue: true },
       { key: 'seed', label: 'slot.seed', kind: 'num', group: 'options', defaultValue: 20261122 },
     ],
-    run: runRsmCreate,
+    run: (ctx) => guiRun('rsmcreate', ctx),
   },
   {
     id: 'rsmanalyze',
@@ -3928,7 +3259,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'factors', label: 'slot.factors', kind: 'vars', required: true },
       { key: 'model', label: 'model.termsTitle', kind: 'model' },
     ],
-    run: runRsmAnalyze,
+    run: (ctx) => guiRun('rsmanalyze', ctx),
   },
   {
     id: 'weibull',
@@ -3949,7 +3280,7 @@ export const ANALYSES: AnalysisDef[] = [
       },
       confidenceSlot,
     ],
-    run: runWeibull,
+    run: (ctx) => guiRun('weibull', ctx),
   },
 
   {
@@ -3965,7 +3296,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
-    run: (ctx) => runPowerAnalysis(ctx, 'oneT'),
+    run: (ctx) => guiRun('power1t', ctx),
   },
   {
     id: 'power2t',
@@ -3980,7 +3311,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
-    run: (ctx) => runPowerAnalysis(ctx, 'twoT'),
+    run: (ctx) => guiRun('power2t', ctx),
   },
   {
     id: 'powerpaired',
@@ -3995,7 +3326,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
-    run: (ctx) => runPowerAnalysis(ctx, 'paired'),
+    run: (ctx) => guiRun('powerpaired', ctx),
   },
   {
     id: 'poweranova',
@@ -4010,7 +3341,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'power', label: 'slot.power', kind: 'text', group: 'options', defaultValue: '90' },
       { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
     ],
-    run: (ctx) => runPowerAnalysis(ctx, 'anova'),
+    run: (ctx) => guiRun('poweranova', ctx),
   },
   {
     id: 'powerprop1',
@@ -4025,7 +3356,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
-    run: (ctx) => runPowerAnalysis(ctx, 'oneProp'),
+    run: (ctx) => guiRun('powerprop1', ctx),
   },
   {
     id: 'powerprop2',
@@ -4040,7 +3371,7 @@ export const ANALYSES: AnalysisDef[] = [
       { key: 'alpha', label: 'slot.alpha', kind: 'num', group: 'options', defaultValue: 5, min: 0.001, max: 50, step: 0.001 },
       altSlot,
     ],
-    run: (ctx) => runPowerAnalysis(ctx, 'twoProp'),
+    run: (ctx) => guiRun('powerprop2', ctx),
   },
 ];
 

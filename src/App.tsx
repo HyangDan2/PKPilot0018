@@ -1,3 +1,20 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Statelia — App.tsx (Phase C, WO-STATELIA-MCP-01, baseline de67c1c)
+   ─────────────────────────────────────────────────────────────────────────
+   Phase C changes vs de67c1c:
+   - `execute()` / `reproduce()` are unchanged in shape, but the `def.run`
+     they call is now the thin GUI adapter (`analyses.ts` `guiRun`): one
+     shared execution core (`shared-execution.ts` `executeRaw`) serves both
+     the GUI and the external API. No second preprocessing/execution path.
+   - Model-settings persistence lives in `guiRun` (GUI layer only); the
+     calculation itself never writes storage (see `analyses.ts`).
+   - `insertOptimizerResult` no longer builds its blocks inline: the raw
+     `OptimizerResult` -> `Block[]` formatting lives in the single helper
+     `buildOptimizerResultBlocks` below, so the App and the ResponseOptimizer
+     dialog cannot drift apart (the dialog still formats its own view;
+     unifying it onto this helper is a follow-up — see IMPL_NOTES.md).
+   Nothing else in this file changed.
+   ───────────────────────────────────────────────────────────────────────── */
 import { modelHasPooledTerm } from './tutorials/validationRegistry';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnalysisMeta, ChartSource, Column, Lang, OutputDoc, Settings, Theme, Worksheet } from './types';
@@ -318,6 +335,85 @@ function DetachSlot({ lang, label, onDock, testId, className }: { lang: Lang; la
       <button type="button" className="btn ghost" onClick={onDock}>{t(lang, 'panel.dock')}</button>
     </div>
   );
+}
+
+/**
+ * Format a raw `OptimizerResult` into output-card blocks. This is the single
+ * formatting site for optimizer results inside App.tsx: `insertOptimizerResult`
+ * calls it, and the ResponseOptimizer dialog should be moved onto it as a
+ * follow-up instead of formatting the same result a second time.
+ */
+function buildOptimizerResultBlocks(
+  result: OptimizerResult,
+  responses: ResponseSettings[],
+  factors: FactorSettings[],
+  lang: Lang,
+): OutputDoc['blocks'] {
+  const best = result.solutions[0];
+  if (!best) return [];
+  const blocks: OutputDoc['blocks'] = [
+    {
+      type: 'text',
+      lines: [t(lang, 'res.responseOptimizerNote', {
+        n: responses.length,
+        composite: best.composite.toFixed(4),
+        status: t(lang, `opt.status.${result.status}`),
+      })],
+    },
+    {
+      type: 'table',
+      title: t(lang, 'opt.result.conditions'),
+      headers: [t(lang, 'opt.col.factor'), t(lang, 'opt.result.value'), t(lang, 'opt.result.coded')],
+      rows: factors.map((factor) => [
+        factor.name,
+        typeof best.settings[factor.name] === 'number' ? fmt(best.settings[factor.name] as number, 5) : String(best.settings[factor.name] ?? '—'),
+        Number.isFinite(best.coded[factor.name]) ? fmt(best.coded[factor.name], 4) : '—',
+      ]),
+      align: ['l', 'r', 'r'],
+    },
+    {
+      type: 'table',
+      title: t(lang, 'opt.result.predictions'),
+      headers: [
+        t(lang, 'opt.col.response'),
+        t(lang, 'opt.col.goal'),
+        t(lang, 'opt.result.predicted'),
+        t(lang, 'opt.result.se'),
+        t(lang, 'opt.result.ci'),
+        t(lang, 'opt.result.pi'),
+        t(lang, 'opt.result.desirability'),
+        t(lang, 'opt.result.spec'),
+      ],
+      rows: best.responses.map((response) => [
+        response.name,
+        t(lang, `opt.goal.${response.goal}`),
+        response.value === null ? t(lang, 'opt.notEstimable') : fmt(response.value, 5),
+        response.se === null ? '—' : fmt(response.se, 5),
+        response.ci ? `${fmt(response.ci[0], 4)} … ${fmt(response.ci[1], 4)}` : '—',
+        response.pi ? `${fmt(response.pi[0], 4)} … ${fmt(response.pi[1], 4)}` : '—',
+        response.desirability.toFixed(4),
+        response.compliant ? t(lang, 'opt.result.specOk') : t(lang, 'opt.result.specNo'),
+      ]),
+      align: ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'l'],
+    },
+  ];
+  if (result.solutions.length > 1) {
+    blocks.push({
+      type: 'table',
+      title: t(lang, 'opt.result.alternatives', { n: result.solutions.length }),
+      headers: ['#', ...factors.map((factor) => factor.name), t(lang, 'opt.result.composite'), t(lang, 'opt.result.spec')],
+      rows: result.solutions.map((solution, index) => [
+        String(index + 1),
+        ...factors.map((factor) => (typeof solution.settings[factor.name] === 'number'
+          ? fmt(solution.settings[factor.name] as number, 4)
+          : String(solution.settings[factor.name] ?? '—'))),
+        solution.composite.toFixed(4),
+        solution.compliantAll ? t(lang, 'opt.result.specOk') : t(lang, 'opt.result.specNo'),
+      ]),
+      align: ['l', ...factors.map(() => 'r' as const), 'r', 'l'],
+    });
+  }
+  return blocks;
 }
 
 export default function App() {
@@ -1243,6 +1339,14 @@ export default function App() {
     return t(lang, key, Object.keys(vars).length ? vars : undefined);
   };
 
+  /**
+   * Run one analysis. `def.run` is the thin GUI adapter (`guiRun` in
+   * `analyses.ts`): parameter normalisation, execution and the raw result all
+   * come from the single shared core (`shared-execution.ts` `executeRaw`),
+   * the same core the external API calls. The only GUI-only steps here are
+   * applying the sheet patch / new sheet, building the output card, and
+   * (via `guiRun`) persisting a resolved model-settings change.
+   */
   const execute = (def: AnalysisDef, values: Record<string, unknown>): string | null => {
     try {
       const result = def.run({ lang, sheet, values });
@@ -1698,70 +1802,10 @@ export default function App() {
     models: StoredModel[];
   }) => {
     const { result, responses, factors } = payload;
-    const best = result.solutions[0];
-    if (!best) return;
-    const blocks: OutputDoc['blocks'] = [
-      {
-        type: 'text',
-        lines: [t(lang, 'res.responseOptimizerNote', {
-          n: responses.length,
-          composite: best.composite.toFixed(4),
-          status: t(lang, `opt.status.${result.status}`),
-        })],
-      },
-      {
-        type: 'table',
-        title: t(lang, 'opt.result.conditions'),
-        headers: [t(lang, 'opt.col.factor'), t(lang, 'opt.result.value'), t(lang, 'opt.result.coded')],
-        rows: factors.map((factor) => [
-          factor.name,
-          typeof best.settings[factor.name] === 'number' ? fmt(best.settings[factor.name] as number, 5) : String(best.settings[factor.name] ?? '—'),
-          Number.isFinite(best.coded[factor.name]) ? fmt(best.coded[factor.name], 4) : '—',
-        ]),
-        align: ['l', 'r', 'r'],
-      },
-      {
-        type: 'table',
-        title: t(lang, 'opt.result.predictions'),
-        headers: [
-          t(lang, 'opt.col.response'),
-          t(lang, 'opt.col.goal'),
-          t(lang, 'opt.result.predicted'),
-          t(lang, 'opt.result.se'),
-          t(lang, 'opt.result.ci'),
-          t(lang, 'opt.result.pi'),
-          t(lang, 'opt.result.desirability'),
-          t(lang, 'opt.result.spec'),
-        ],
-        rows: best.responses.map((response) => [
-          response.name,
-          t(lang, `opt.goal.${response.goal}`),
-          response.value === null ? t(lang, 'opt.notEstimable') : fmt(response.value, 5),
-          response.se === null ? '—' : fmt(response.se, 5),
-          response.ci ? `${fmt(response.ci[0], 4)} … ${fmt(response.ci[1], 4)}` : '—',
-          response.pi ? `${fmt(response.pi[0], 4)} … ${fmt(response.pi[1], 4)}` : '—',
-          response.desirability.toFixed(4),
-          response.compliant ? t(lang, 'opt.result.specOk') : t(lang, 'opt.result.specNo'),
-        ]),
-        align: ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'l'],
-      },
-    ];
-    if (result.solutions.length > 1) {
-      blocks.push({
-        type: 'table',
-        title: t(lang, 'opt.result.alternatives', { n: result.solutions.length }),
-        headers: ['#', ...factors.map((factor) => factor.name), t(lang, 'opt.result.composite'), t(lang, 'opt.result.spec')],
-        rows: result.solutions.map((solution, index) => [
-          String(index + 1),
-          ...factors.map((factor) => (typeof solution.settings[factor.name] === 'number'
-            ? fmt(solution.settings[factor.name] as number, 4)
-            : String(solution.settings[factor.name] ?? '—'))),
-          solution.composite.toFixed(4),
-          solution.compliantAll ? t(lang, 'opt.result.specOk') : t(lang, 'opt.result.specNo'),
-        ]),
-        align: ['l', ...factors.map(() => 'r' as const), 'r', 'l'],
-      });
-    }
+    // One formatting site: the raw OptimizerResult is rendered by
+    // buildOptimizerResultBlocks (module scope, above App).
+    const blocks = buildOptimizerResultBlocks(result, responses, factors, lang);
+    if (!blocks.length) return;
     const doc: OutputDoc = {
       id: makeOutputId(),
       titleKey: 'an.responseOptimizer',
