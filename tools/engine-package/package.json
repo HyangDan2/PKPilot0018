@@ -1,0 +1,36 @@
+{
+  "name": "@hd2lab/statelia-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Statelia Shared Analysis API — Sigrdrifa Engine 1.0.0 as an installable package (WO-STATELIA-MCP-01-RQ01-RESUME preservation; base commit de67c1c32ecb0b4ad66848fcd841bb609872e291; preserved from the pushed branch feat/shared-analysis-api — see README.md. Never stamp a local staging SHA; a release build stamps the pushed branch HEAD only. No public npm release.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "ENGINE_PACKAGE_GUIDE.md",
+    "SOURCES.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/fix-extensions.mjs && node scripts/stamp-revision.mjs --release && node scripts/verify-source-revision.mjs dist",
+    "build:unstamped": "tsc -p tsconfig.json && node scripts/fix-extensions.mjs",
+    "verify": "node scripts/verify-source-revision.mjs dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:node": "node scripts/check-node.mjs",
+    "check:deps": "node scripts/check-deps.mjs",
+    "check:boundary": "node scripts/depgraph.mjs",
+    "pack": "npm pack",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.7.3"
+  }
+}
