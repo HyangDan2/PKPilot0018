@@ -12,7 +12,7 @@
 
 import type { ChartBand, ChartSpec } from '../types';
 import { normalInv, normalPdf } from './dist';
-import { mean, stdev } from './stats';
+import { mean } from './stats';
 import { fmt } from './format';
 import {
   defaultBoxplotOptions,
@@ -88,6 +88,7 @@ import {
   surfaceOptions,
   surfacePaintStyle,
 } from './chartStage3b';
+import { histogramCurve } from './histogram';
 
 const FS = 10.5;
 const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
@@ -440,7 +441,7 @@ export function axisTicks(min: number, max: number, cfg: AxisConfig, count = 5):
   return set;
 }
 
-function extent(values: number[]): [number, number] {
+export function extent(values: number[]): [number, number] {
   let min = Infinity;
   let max = -Infinity;
   for (const v of values) {
@@ -1076,32 +1077,16 @@ function axisLinePixel(
   return axis === 'x' ? box.y + box.h : box.x;
 }
 
-/* ── histogram ────────────────────────────────────────────────────────── */
-
-export interface HistogramCurvePoint {
-  x: number;
-  y: number;
-}
-
-export function histogramCurve(
-  values: number[],
-  bins?: number,
-  steps = 120,
-): { mean: number; sd: number; binWidth: number; points: HistogramCurvePoint[] } {
-  const finite = values.filter((v) => isFinite(v));
-  const [min, max] = extent(finite);
-  const rule = histogramBins(finite, bins);
-  const binWidth = (max - min) / rule.length || 1;
-  const m = mean(finite);
-  const s = stdev(finite);
-  const points: HistogramCurvePoint[] = [];
-  if (!isFinite(m) || !isFinite(s) || !(s > 0)) return { mean: m, sd: s, binWidth, points };
-  for (let i = 0; i <= steps; i += 1) {
-    const x = min + ((max - min) * i) / steps;
-    points.push({ x, y: normalPdf(x, m, s) * finite.length * binWidth });
-  }
-  return { mean: m, sd: s, binWidth, points };
-}
+/* ── histogram (re-homed, HF01 Worker E) ─────────────────────────────────────
+   histogramBins / histogramCurve / HistogramCurvePoint now live in
+   ./histogram.ts (verbatim move from this file); this module re-exports
+   them so existing `from './charts'` imports keep working. `extent`
+   stays here: it is shared by other chart functions (11 call sites, only
+   2 inside the histogram functions — see HISTOGRAM_REHOME_NOTES.md §1).
+   The internal use in drawHistogram below calls the imported binding.
+   ───────────────────────────────────────────────────────────────────────── */
+export { histogramBins, histogramCurve } from './histogram';
+export type { HistogramCurvePoint } from './histogram';
 
 export interface BoxplotStats {
   n: number;
@@ -1151,19 +1136,6 @@ export function boxplotStats(raw: number[], rule: 'iqr' | 'minmax' | 'p5_95' = '
     outliers: v.filter((x) => x < lowFence || x > highFence),
     mean: mean(v),
   };
-}
-
-export function histogramBins(values: number[], binCount?: number): { lo: number; hi: number; count: number }[] {
-  const [min, max] = extent(values);
-  const n = values.length || 1;
-  const bins = binCount && binCount > 0 ? Math.round(binCount) : Math.max(5, Math.min(20, Math.ceil(1 + Math.log2(n))));
-  const width = (max - min) / bins || 1;
-  const out = Array.from({ length: bins }, (_, i) => ({ lo: min + i * width, hi: min + (i + 1) * width, count: 0 }));
-  values.forEach((v) => {
-    const idx = Math.min(bins - 1, Math.max(0, Math.floor((v - min) / width)));
-    out[idx].count += 1;
-  });
-  return out;
 }
 
 function quantileOf(sorted: number[], p: number): number {

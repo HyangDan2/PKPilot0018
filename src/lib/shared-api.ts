@@ -17,21 +17,32 @@
    SUPPORTED 16, SWC 25, CONDITIONAL 0. Every registry entry is supported.
 
    Discovery (`listAnalyses` / `getAnalysisSchema`) is derived from the
-   existing `ANALYSES` registry — no duplicated list, no manual hardcoding
-   of ids. (The registry carries no `category` field, so the category shown
-   in `listAnalyses` is display metadata taken from the Phase A coverage
-   matrix (05); it is not a second registry and never gates execution.)
+   data-only `analysis-registry.ts` (HF01 FIX-04) — no duplicated list, no
+   manual hardcoding of ids, and no import of the GUI adapter
+   `analyses.ts`. (The registry carries no `category` field, so the
+   category shown in `listAnalyses` is display metadata taken from the
+   Phase A coverage matrix (05); it is not a second registry and never
+   gates execution.)
 
    Node/DOM-free: no window/document/localStorage/IndexedDB/navigator/fetch,
-   no new runtime dependencies, no MCP imports. Importing the registry does
-   pull `analyses.ts` and its (DOM-free, Phase A-verified) engine imports
-   into the module graph; the later package split should extract the
-   registry metadata into a data-only module so the engine package does not
-   carry the GUI formatter. That split is out of scope for this worker.
+   no new runtime dependencies, no MCP imports. The registry comes from
+   the data-only `analysis-registry.ts` (HF01 FIX-04, Issue 3 closed):
+   this module no longer imports `analyses.ts`, so the engine package
+   import graph does not carry the GUI adapter or its formatter. The
+   GUI adapter (`analyses.ts`) imports the same registry module.
    ───────────────────────────────────────────────────────────────────────── */
 
 import type { Column, Worksheet } from '../types';
-import { ANALYSES, defaultValues, findAnalysis, type AnalysisDef, type SlotDef } from './analyses';
+import { ANALYSIS_REGISTRY, findRegistryEntry, registryDefaultValues, type AnalysisRegistryEntry, type SlotDef } from './analysis-registry';
+import {
+  API_CONTRACT_VERSION,
+  ENGINE_BASELINE_COMMIT,
+  ENGINE_NAME,
+  ENGINE_PACKAGE_VERSION,
+  ENGINE_SOURCE_REVISION,
+  ENGINE_VERSION,
+} from './version';
+export { API_CONTRACT_VERSION, ENGINE_BASELINE_COMMIT, ENGINE_NAME, ENGINE_PACKAGE_VERSION, ENGINE_SOURCE_REVISION, ENGINE_VERSION } from './version';
 import {
   AUDITED_15_ENGINES,
   SUPPORTED_ANALYSIS_IDS,
@@ -49,21 +60,21 @@ import {
   type IdentityMapping,
 } from './worksheet-identity';
 
-/* ── versions ─────────────────────────────────────────────────────────── */
-
-/** API contract version (the D6 envelope's `apiContractVersion`). Starts at 1. */
-export const API_CONTRACT_VERSION = 1;
-/** Engine version, single source: `package.json` version `1.0.1`.
- *  NOTE (Issue, see IMPL_NOTES.md): `src/App.tsx:201` separately defines
- *  `ENGINE_VERSION = 'sigrun-1.2'` for `AnalysisMeta.engine`. The two
- *  strings must be reconciled to one source before the engine package
- *  ships; this module uses the package version. */
-export const ENGINE_VERSION = '1.0.1';
-export const ENGINE_NAME = 'sigrdrifa' as const;
-export const ENGINE_BASELINE_COMMIT = 'de67c1c32ecb0b4ad66848fcd841bb609872e291';
-/** Engine build / source revision: the baseline commit the engine was
- *  taken from, plus the working branch the API is built on. */
-export const ENGINE_SOURCE_REVISION = 'de67c1c32ecb0b4ad66848fcd841bb609872e291:feat/shared-analysis-api';
+/* ── versions (HF01 FIX-03) ───────────────────────────────────────────────
+ *  All versions come from the single management point `version.ts`:
+ *  Application 1.0.1, Sigrdrifa Engine 1.0.0, Engine Package 0.1.0,
+ *  API Contract 1. This module declares NO version literal of its own
+ *  (the Phase C Issue 1 discrepancy — API '1.0.1' vs App.tsx
+ *  'sigrun-1.2' — is closed by FIX-03; see
+ *  VERSION_IDENTITY_CONTRACT.md). `ENGINE_SOURCE_REVISION` is the
+ *  build-stamped source SHA (baseline commit when unstamped).
+ *
+ *  UNITS (HF01 Issue 16, docs only — no numeric change):
+ *  `confidence` is PERCENT (registry slot 50–99.99, default 95) on
+ *  both the GUI and API paths; `confOf` tolerates a 0–1 fraction as
+ *  legacy input but percent is canonical. Power alpha/power are the
+ *  exception: the API takes them as 0–1 FRACTIONS, the GUI dialogs
+ *  as PERCENT (converted in `buildPowerSpec`). */
 
 export interface EngineInfo {
   engine: typeof ENGINE_NAME;
@@ -84,11 +95,11 @@ export function getEngineInfo(): EngineInfo {
     engineVersion: ENGINE_VERSION,
     apiContractVersion: API_CONTRACT_VERSION,
     schemaVersion: API_CONTRACT_VERSION,
-    packageVersion: ENGINE_VERSION,
+    packageVersion: ENGINE_PACKAGE_VERSION,
     baselineCommit: ENGINE_BASELINE_COMMIT,
     engineBuild: ENGINE_SOURCE_REVISION,
     engineSourceRevision: ENGINE_SOURCE_REVISION,
-    analysesCount: ANALYSES.length,
+    analysesCount: ANALYSIS_REGISTRY.length,
     supportedCount: SUPPORTED_ANALYSIS_IDS.length,
   };
 }
@@ -150,7 +161,7 @@ export interface AnalysisInfo {
 export function listAnalyses(): AnalysisInfo[] {
   // D1 audit complete (Worker 1, 2026-12-10): all 41 engines audited,
   // SUPPORTED 16 + SWC 25, CONDITIONAL 0. Every registry entry is supported.
-  return ANALYSES.map((def) => ({
+  return ANALYSIS_REGISTRY.map((def) => ({
     id: def.id,
     titleKey: def.titleKey,
     category: CATEGORY_BY_ID[def.id] ?? 'Unknown',
@@ -173,7 +184,7 @@ export interface AnalysisSchema {
 }
 
 export function getAnalysisSchema(id: string): AnalysisSchema {
-  const def = findAnalysis(id);
+  const def = findRegistryEntry(id);
   if (!def) {
     throw new SharedExecutionError('analysis.unknown', `Unknown analysis '${id}'.`, { field: 'analysisId', details: { analysisId: id } });
   }
@@ -191,7 +202,10 @@ export function getAnalysisSchema(id: string): AnalysisSchema {
   if (id === 'capnonnormal') notes.push('capnonnormal.serializable: fit.cdf/pdf/quantile and percentile closures are stripped; params/AD/percentiles are scalars plus sampled grids.');
   if (id === 'weibull') notes.push('weibull.serializable: the 5 closures (percentile/survival/hazard/ciBand/band95) are stripped; sampled grids are returned. percentile(p>=1) returns Infinity and is never evaluated. Censored fits run a 300-replicate deterministic bootstrap (latency note).');
   if (id === 'calculator') notes.push('calculator.worksheet: Worksheet-in / Worksheet-out transform; the result is returned as a JSON sheet mutation, not a statistics payload.');
-  if (id === 'random') notes.push('random.explicitSeed: an explicit seed is required (the engine default is Date.now()); count is clamped to [1, 5000].');
+  if (id === 'random') notes.push('random.explicitSeed: an explicit seed is required on the API path (the engine default is Date.now()); the GUI keeps its slot default 20261121. Count is clamped to [1, 5000].');
+  if (id === 'glm') notes.push('glm.singleLevelFactor: a factor with a single level in the fitted model is refused with a structured error (r2 = 0 is no longer returned for it).');
+  if (id.startsWith('power')) notes.push('power.units: API alpha/power are 0-1 fractions; GUI dialogs use percent. Confidence is percent (50-99.99) on both paths.');
+  if (def.slots.some((slot) => slot.key === 'confidence')) notes.push('confidence.units: PERCENT, 50-99.99 (default 95). A 0-1 fraction is tolerated as legacy input; percent is canonical.');
   if (audited15) notes.push(`D1 audit: ${audited15.verdict} — ${audited15.precondition}`);
   return {
     id: def.id,
@@ -200,7 +214,7 @@ export function getAnalysisSchema(id: string): AnalysisSchema {
     supported,
     engineFunction: ENGINE_FUNCTION_BY_ID[id] ?? 'unknown',
     slots: def.slots.map((slot) => ({ ...slot })),
-    defaults: defaultValues(def),
+    defaults: registryDefaultValues(def),
     notes,
   };
 }
@@ -456,19 +470,36 @@ export function runAnalysis(
   worksheet: Worksheet,
   params: Record<string, unknown>,
 ): RawResultEnvelope {
-  const def: AnalysisDef | undefined = findAnalysis(id);
+  const def: AnalysisRegistryEntry | undefined = findRegistryEntry(id);
   if (!def) {
     return errorEnvelope(id, {
       code: 'analysis.unknown', message: `Unknown analysis '${id}'.`, field: 'analysisId', retryable: false,
     });
   }
   // D1 audit complete: no analysis is conditional any more; all 41 execute.
+  // F2 (HF01): a missing `random` seed must be rejected BEFORE
+  // `normalizeParams` fills the slot default (20261121) — otherwise
+  // the API's explicit-seed rule is unreachable through `runAnalysis`.
+  // The GUI path is unaffected: it calls `executeRaw` directly, where
+  // the default still applies. A seed of 0 is a real seed, not missing.
+  if (id === 'random' && (params.seed === undefined || params.seed === null || params.seed === '')) {
+    return errorEnvelope(id, {
+      code: 'random.seedRequired',
+      message: 'An explicit seed is required for the random analysis on the API path.',
+      field: 'seed',
+      retryable: false,
+    });
+  }
   const normalized = normalizeParams(def.slots, params);
   const issues = validateParams(def.slots, normalized);
   if (issues.length) {
+    // F1 (HF01): the D6 contract requires a top-level `field`. It is the
+    // FIRST issue's field (issues are in deterministic slot order); the
+    // full list stays in `details.issues` for multi-error cases.
     return errorEnvelope(id, {
       code: 'validation.failed',
       message: `Invalid parameters for analysis '${id}'.`,
+      field: issues[0].field,
       details: { issues: issues.map((i) => ({ code: i.code, field: i.field, message: i.message })) },
       retryable: false,
     });
@@ -510,10 +541,24 @@ export function runAnalysis(
     envelope.numericalValidity.nulls.push(...origCtx.nulls);
   }
   if (rawResult.sheetPatch || rawResult.newSheet) {
-    envelope.worksheetMutation = {
-      ...(rawResult.sheetPatch ? { sheetPatch: rawResult.sheetPatch } : {}),
-      ...(rawResult.newSheet ? { newSheet: rawResult.newSheet } : {}),
-    };
+    // F4 (HF01): the mutation goes through the D6 encoder too, so its
+    // nulls appear in `numericalValidity.nulls` under
+    // `worksheetMutation.*` and a non-finite number inside a patch can
+    // never be emitted raw. (Before HF01 the patch passed through
+    // unencoded: doecreate 24, rsmcreate 13 and random 30 nulls were
+    // unlisted, and the path was unguarded.)
+    const mutCtx: EncodeContext = { nonFinite: [], nulls: [] };
+    const encodedMutation = encodeValue(
+      {
+        ...(rawResult.sheetPatch ? { sheetPatch: rawResult.sheetPatch } : {}),
+        ...(rawResult.newSheet ? { newSheet: rawResult.newSheet } : {}),
+      },
+      'worksheetMutation',
+      mutCtx,
+    ) as { sheetPatch?: Worksheet; newSheet?: Worksheet };
+    envelope.worksheetMutation = encodedMutation;
+    envelope.numericalValidity.nonFinite.push(...mutCtx.nonFinite);
+    envelope.numericalValidity.nulls.push(...mutCtx.nulls);
   }
   if (rawResult.settingsChange) {
     envelope.warnings.push(`model.settingsChange:${rawResult.settingsChange.analysisId}`);

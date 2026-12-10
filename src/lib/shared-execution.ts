@@ -51,7 +51,8 @@
    ───────────────────────────────────────────────────────────────────────── */
 
 import type { Column, Worksheet } from '../types';
-import type { SlotDef } from './analyses';
+import type { SlotDef } from './analysis-registry';
+import { ANALYSIS_REGISTRY } from './analysis-registry';
 import type { ModelSettings } from './modelSettings';
 import {
   adNormality,
@@ -188,15 +189,12 @@ export const CONDITIONAL_ANALYSES: Readonly<Record<string, { engine: string; ent
 
 /** All 41 analysis ids the shared execution core supports (D1 final audit:
  *  16 SUPPORTED + 25 SWC, 0 CONDITIONAL, 0 UNSUPPORTED). */
-export const SUPPORTED_ANALYSIS_IDS: readonly string[] = [
-  'desc', 'normality', 't1', 't2', 'paired', 'anova', 'regression', 'polyreg',
-  'imr', 'xbarr', 'pchart', 'capability', 'pareto', 'histogram', 'boxplot',
-  'scatter', 'timeseries', 'calculator', 'random', 'sort', 'standardize',
-  'recode', 'gagerr', 'sixpack', 'capnonnormal', 'xbars', 'npchart', 'cchart',
-  'uchart', 'weibull', 'glm', 'doecreate', 'doeanalyze', 'rsmcreate',
-  'rsmanalyze', 'power1t', 'power2t', 'powerpaired', 'poweranova',
-  'powerprop1', 'powerprop2',
-];
+/** All 41 analysis ids the shared execution core supports (D1 final audit:
+ *  16 SUPPORTED + 25 SWC, 0 CONDITIONAL, 0 UNSUPPORTED). Derived from the
+ *  single registry (HF01 FIX-04) — there is no second, manually
+ *  maintained id list; adding an entry to `analysis-registry.ts` is what
+ *  makes an analysis supported. */
+export const SUPPORTED_ANALYSIS_IDS: readonly string[] = ANALYSIS_REGISTRY.map((entry) => entry.id);
 
 export const POWER_METHOD_BY_ID: Readonly<Record<string, PowerMethod>> = {
   power1t: 'oneT',
@@ -471,7 +469,14 @@ export function correlation(xs: number[], ys: number[]): number {
 
 /* Scalar coercions — the GUI registry's `num` / `str` / `bool` / `alt` /
  * `conf` rules, shared verbatim so a dialog value means the same thing on
- * both paths. `conf` accepts a 0–1 fraction or a 0–100 percent. */
+ * both paths.
+ *
+ * UNITS (HF01 Issue 16, docs only — no numeric change): `confidence`
+ * is PERCENT on both paths (registry slot: 50–99.99, default 95).
+ * `confOf` tolerates a 0–1 fraction as a legacy input (a value <= 1 is
+ * read as a fraction) but the canonical unit is percent; callers must
+ * pass percent. Power alpha/power are the exception: percent on the GUI
+ * path, 0–1 fractions on the API path (see `buildPowerSpec`). */
 export function num(value: unknown, fallback: number): number {
   const v = typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : NaN;
   return Number.isFinite(v) ? v : fallback;
@@ -497,6 +502,29 @@ export function confOf(value: unknown): number {
 export function labelOf(sheet: Worksheet, ref: unknown): string {
   const col = findColumnById(sheet, ref);
   return col ? col.name || col.id : '—';
+}
+
+/* ── Issue 17 (HF01): x/y length validation ─────────────────────────────
+ * Columns paired by row (response vs predictor/factor, paired samples,
+ * scatter X vs Y) must have the same `values.length`. Before HF01 a
+ * shorter column was silently truncated/padded by the engine and the
+ * failure surfaced later as a misleading `res.singular` (regression /
+ * polyreg with a short predictor) or `res.groupTooSmall` (GLM / ANOVA).
+ * This check runs BEFORE the engine call and returns the structured
+ * `res.lengthMismatch` error with the mismatched column's slot field
+ * and both lengths in `details`. Independent samples (t2) are NOT
+ * checked: different group sizes are legitimate there. Columns that
+ * are merely grouped by (desc/by) are not row-paired and are not
+ * checked. Valid inputs are unaffected: in a real worksheet every
+ * column has the same length. */
+export function assertColumnLengths(primary: Column, others: Column[], field: string): void {
+  others.forEach((col) => {
+    if (col.values.length !== primary.values.length) {
+      throw new SharedExecutionError('res.lengthMismatch',
+        `Column '${col.name || col.id}' has ${col.values.length} values but '${primary.name || primary.id}' has ${primary.values.length}; paired columns must have the same length.`,
+        { field, details: { column: col.id, columnName: col.name || col.id, expected: primary.values.length, actual: col.values.length } });
+    }
+  });
 }
 
 /* ── worksheet transforms (pure; identity rules in worksheet-identity.ts) ─ */
@@ -858,6 +886,7 @@ function execT2(sheet: Worksheet, values: Record<string, unknown>): RawAnalysisR
 function execPaired(sheet: Worksheet, values: Record<string, unknown>): RawAnalysisResult {
   const colA = numericColumn(sheet, values.first);
   const colB = numericColumn(sheet, values.second);
+  assertColumnLengths(colA, [colB], 'second'); // Issue 17: paired rows are index-aligned
   const a = numericValues(sheet, values.first);
   const b = numericValues(sheet, values.second);
   if (clean(a).length < 2) throw new SharedExecutionError('res.insufficient', 'A paired t test needs at least 2 values.', { field: 'first' });
@@ -887,6 +916,7 @@ function execAnova(sheet: Worksheet, values: Record<string, unknown>): RawAnalys
   const response = numericColumn(sheet, values.response);
   const factor = findColumnById(sheet, values.factor);
   if (!factor) throw new SharedExecutionError('req.input', 'A factor column is required.', { field: 'factor' });
+  assertColumnLengths(response, [factor], 'factor'); // Issue 17
   const groupsMap = new Map<string, number[]>();
   const rows = rowCount(sheet);
   for (let r = 0; r < rows; r += 1) {
@@ -912,6 +942,7 @@ function execRegression(sheet: Worksheet, values: Record<string, unknown>): RawA
   const predictorRefs = refList(values, 'predictors');
   if (!predictorRefs.length) throw new SharedExecutionError('req.input', 'At least one predictor column is required.', { field: 'predictors' });
   const predictorColumns = numericColumns(sheet, predictorRefs);
+  assertColumnLengths(response, predictorColumns, 'predictors'); // Issue 17
   const predictors = predictorColumns.map((c) => ({ name: c.name || c.id, values: c.values.map((v) => (typeof v === 'number' ? v : null)) }));
   let result: RegressionResult;
   try {
@@ -942,6 +973,7 @@ function execPolyreg(sheet: Worksheet, values: Record<string, unknown>): RawAnal
   const refs = refList(values, 'predictors');
   const columns = numericColumns(sheet, refs);
   if (!columns.length) throw new SharedExecutionError('req.input', 'At least one predictor column is required.', { field: 'predictors' });
+  assertColumnLengths(response, columns, 'predictors'); // Issue 17
   const degree = Math.max(2, Math.min(3, Math.round(num(values.degree, 2))));
   const base: ModelFactor[] = columns.map((column) => ({
     name: column.name || column.id,
@@ -1023,6 +1055,7 @@ function execScatter(sheet: Worksheet, values: Record<string, unknown>): RawAnal
   const ys = yCols as Column[];
   const xs = xCols as Column[];
   numericColumns(sheet, [...yRefs, ...xRefs]);
+  ys.forEach((y) => xs.forEach((x) => assertColumnLengths(y, [x], 'x'))); // Issue 17
   const mode = str(values.mode) === 'pairs' ? 'pairs' : 'each';
   const layoutRaw = str(values.layout);
   const layout: ScatterRaw['layout'] = layoutRaw === 'panel' || layoutRaw === 'overlay' ? layoutRaw : 'individual';
@@ -1160,8 +1193,25 @@ function execGlm(sheet: Worksheet, values: Record<string, unknown>): RawAnalysis
   const columns = refs.map((ref) => findColumnById(sheet, ref)).filter((c): c is Column => Boolean(c));
   if (!columns.length) throw new SharedExecutionError('res.needFactors', 'At least one factor column is required.', { field: 'factors' });
   const factors = columns.map(factorFromColumn);
+  assertColumnLengths(response, columns, 'factors'); // Issue 17
   const yValues = response.values.map((v) => (typeof v === 'number' ? v : null));
   const selection = resolveModelSelectionPure('glm', sheet, values);
+  // F6 (HF01): a single-level factor used in the fitted model is a
+  // degenerate input, not a fit. See the closure matrix for the grep
+  // evidence (no repo test or GUI code depends on the old r2 = 0
+  // result). Checked against the factors the selected terms actually
+  // use, so a constant column excluded from the model is not refused.
+  {
+    const usedFactorNames = new Set(selection.terms.flatMap((term) => term.factors));
+    factors.filter((factor) => usedFactorNames.has(factor.name)).forEach((factor) => {
+      const levels = [...new Set(factor.values.filter((v) => v !== null && v !== undefined && v !== '').map((v) => String(v)))];
+      if (levels.length <= 1) {
+        throw new SharedExecutionError('glm.singleLevelFactor',
+          `Factor '${factor.name}' has only ${levels.length === 0 ? 'no' : 'one'} level, so it cannot explain any variation.`,
+          { field: 'factors', details: { factor: factor.name, levels } });
+      }
+    });
+  }
   let pooling: PoolingResult;
   let glm: GlmResult;
   try {
@@ -1223,6 +1273,7 @@ function execDoeAnalyze(sheet: Worksheet, values: Record<string, unknown>): RawA
   if (columns.length < 2) throw new SharedExecutionError('res.needFactors', 'At least two factor columns are required.', { field: 'factors' });
   const order = Math.max(1, Math.min(3, Math.round(num(values.order, 2))));
   const factors = columns.map(factorFromColumn);
+  assertColumnLengths(response, columns, 'factors'); // Issue 17
   const yValues = response.values.map((v) => (typeof v === 'number' ? v : null));
   const selection = resolveModelSelectionPure('doeanalyze', sheet, values);
   let analysis: FactorialAnalysis;
@@ -1294,6 +1345,7 @@ function execRsmAnalyze(sheet: Worksheet, values: Record<string, unknown>): RawA
   const columns = refs.map((ref) => findColumnById(sheet, ref)).filter((c): c is Column => Boolean(c));
   if (columns.length < 2) throw new SharedExecutionError('res.needFactors', 'At least two factor columns are required.', { field: 'factors' });
   const factors = columns.map(factorFromColumn);
+  assertColumnLengths(response, columns, 'factors'); // Issue 17
   const yValues = response.values.map((v) => (typeof v === 'number' ? v : null));
   const selection = resolveModelSelectionPure('rsmanalyze', sheet, values);
   let analysis: RsmAnalysis;

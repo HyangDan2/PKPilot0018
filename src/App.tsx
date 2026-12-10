@@ -45,6 +45,7 @@ import { GraphLayoutEditor } from './components/GraphLayoutEditor';
 import { StartupSplash, SPLASH_FADE_MS, SPLASH_MIN_MS, SPLASH_TIMEOUT_MS, type SplashPhase } from './components/StartupSplash';
 import { selectedRowsCsv } from './lib/chartInteraction';
 import { ANALYSES, defaultValues as defaultDialogValues, findAnalysis, type AnalysisDef, type RunResult } from './lib/analyses';
+import { LEGACY_ENGINE_IDENTIFIER } from './lib/version';
 import { ChartConfigMemory } from './lib/chartMemory';
 import { loadCustomStyles, saveCustomStyle, writeCustomStyles } from './lib/chartStyles';
 import {
@@ -215,7 +216,11 @@ import { XLSX_ACCEPT, readXlsxRows, workbookToWorksheets, writeXlsx, xlsxFileNam
 
 const SETTINGS_KEY = namespacedKey(STORAGE_KEY.settings);
 const FLOAT_SIZES_KEY = namespacedKey(STORAGE_KEY.floatSizes);
-const ENGINE_VERSION = 'sigrun-1.2';
+/* HF01 FIX-03: the legacy engine identifier lives in exactly one
+   place (`src/lib/version.ts`); this is a compatibility identifier
+   for `AnalysisMeta.engine`, not a version. Do not re-declare the
+   literal here. */
+const ENGINE_VERSION = LEGACY_ENGINE_IDENTIFIER;
 /* Tutorial progress survives a reload; the practice workspace does not, which is
    why a resumed lesson re-validates every step against what is actually open. */
 const TUTORIAL_STORE = new TutorialProgressStore(browserProgressStorage());

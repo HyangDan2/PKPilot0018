@@ -16,6 +16,24 @@
    are refused (non-estimable coefficient → `opt.issue.nonEstimable`).
    A non-compliant point is never `recommended`.
 
+   HF01 (F3/F5/F7) — read the per-function notes below; the engine
+   (`optimizer.ts`) itself is unchanged, so no search behaviour changes:
+   · F3 `evaluateCondition`: out-of-domain points are still clamped to
+     the factor bounds, but the result now says so (`clamped: true`,
+     `clampedFactors`, `requestedSettings`, `extrapolated: true`).
+   · F5 `optimizeResponses`: the engine's 50 ms time floor
+     (`deadline = start + max(50, timeLimitMs)`) is surfaced
+     (`timeFloorApplied`, `effectiveTimeLimitMs`, warning
+     `optimizer.timeFloor50ms`) instead of silently applied.
+   · F7 `optimizeResponses`: a cancelled search is flagged top-level
+     (`cancelled: true`). The engine still reports
+     `status: 'invalid'` with `search.stoppedBy: 'cancel'` for a
+     pre-aborted search (changing `status` would need a new
+     `OptimizerStatus`, new i18n keys, and the ResponseOptimizer dialog,
+     which are outside this worker's scope) — so STATUS ALONE IS
+     INSUFFICIENT: consumers must read `cancelled` (or
+     `search.stoppedBy === 'cancel'`).
+
    Node/DOM-free: no window/document/localStorage/IndexedDB/navigator/fetch,
    no new runtime dependencies, no MCP imports. (`optimizer.ts` itself uses
    `Date.now()` for elapsed time and `setTimeout(0)` only in `optimizeAsync`;
@@ -60,12 +78,31 @@ export interface OptimizeOptions extends Partial<OptimizerSettings> {
  * reported in the result itself (`status: 'invalid'` + `issues`), not
  * thrown, because "nothing satisfies the spec" is an answer, not a crash.
  */
+/**
+ * The optimizer result as this API returns it. It is the engine's
+ * `OptimizerResult` plus three HF01 flags that the engine type does not
+ * carry (the engine file is unchanged):
+ * · `cancelled` (F7): true exactly when `search.stoppedBy === 'cancel'`.
+ *   A cancelled search keeps the engine's `status` ('invalid' when
+ *   nothing was evaluated, 'limit' when it stopped mid-search), so
+ *   check this flag, never `status`, to tell "cancelled" from "invalid".
+ * · `effectiveTimeLimitMs` / `timeFloorApplied` (F5): the deadline the
+ *   engine actually used. `timeFloorApplied` is true when the caller
+ *   asked for less than the 50 ms floor; the warning
+ *   `optimizer.timeFloor50ms` is appended to `warnings` in that case.
+ */
+export interface OptimizeResult extends OptimizerResult {
+  cancelled: boolean;
+  effectiveTimeLimitMs: number;
+  timeFloorApplied: boolean;
+}
+
 export function optimizeResponses(
   models: StoredModel[],
   responses: ResponseSettings[],
   factors: FactorSettings[],
   options: OptimizeOptions = {},
-): OptimizerResult {
+): OptimizeResult {
   if (!models.length) {
     throw new SharedExecutionError('opt.noModels', 'At least one fitted model is required to optimize.', { field: 'models' });
   }
@@ -78,32 +115,81 @@ export function optimizeResponses(
     // that passes no seed gets a reproducible answer, not a random one.
     seed: options.seed ?? DEFAULT_OPTIMIZER_SETTINGS.seed,
   };
-  return engineOptimize(models, responses, factors, settings);
+  const result = engineOptimize(models, responses, factors, settings);
+  // F5: the engine clamps the deadline to max(50, timeLimitMs) with no
+  // signal; surface it. F7: flag cancellation top-level (see the
+  // `OptimizeResult` doc — `status` alone cannot distinguish it).
+  const requestedMs = options.timeLimitMs ?? DEFAULT_OPTIMIZER_SETTINGS.timeLimitMs;
+  const timeFloorApplied = requestedMs < 50;
+  return {
+    ...result,
+    cancelled: result.search.stoppedBy === 'cancel',
+    effectiveTimeLimitMs: Math.max(50, requestedMs),
+    timeFloorApplied,
+    warnings: timeFloorApplied ? [...result.warnings, 'optimizer.timeFloor50ms'] : result.warnings,
+  };
 }
 
 /**
- * Score one condition (the profiler's live point) with the same scoring
- * as the search. Defaults: `requireAllFactors: false`,
- * `allowExtrapolation: true`, `checkCompatibility: false` — it displays
- * any condition the reader can type, flags the extrapolated ones, and
- * blocks a response whose model needs a factor that is not on screen.
- * Returns null when no model can evaluate the point at all.
+ * The profiler point as this API returns it: the engine's `Solution`
+ * plus the HF01 clamp-and-flag fields (F3). The engine still clamps
+ * an out-of-domain point to the factor bounds (it never evaluates
+ * outside the domain); what changes is that the clamping is now
+ * VISIBLE instead of silent:
+ * · `clamped: true` and `clampedFactors: string[]` name the factors
+ *   whose requested value lay outside [lower, upper] (fixed and
+ *   categorical factors are never "clamped" this way);
+ * · `requestedSettings` is the point as the caller typed it, while
+ *   `settings` is the point actually evaluated (the clamped one);
+ * · `extrapolated` is forced to true when anything was clamped —
+ *   the engine reports false there because the evaluated (clamped)
+ *   point sits inside the fitted range, which hid the extrapolation.
+ * A point inside the domain is returned exactly as the engine scored
+ * it (no extra fields set, `clamped: false`, `clampedFactors: []`).
+ * In-domain snapping to a discrete step is NOT clamping and is not
+ * flagged here (that is the engine's documented `resolvePoint` rule).
  */
+export interface EvaluatedCondition extends Solution {
+  clamped: boolean;
+  clampedFactors: string[];
+  requestedSettings: Record<string, number | string>;
+}
+
 export function evaluateCondition(
   models: StoredModel[],
   responses: ResponseSettings[],
   factors: FactorSettings[],
   point: Record<string, number | string>,
   options: { alpha?: number; requireAllFactors?: boolean; allowExtrapolation?: boolean } = {},
-): Solution | null {
+): EvaluatedCondition | null {
   if (!models.length) {
     throw new SharedExecutionError('opt.noModels', 'At least one fitted model is required to evaluate a condition.', { field: 'models' });
   }
-  return engineEvaluateCondition(models, responses, factors, point, {
+  const solution = engineEvaluateCondition(models, responses, factors, point, {
     alpha: options.alpha ?? 0.05,
     requireAllFactors: options.requireAllFactors ?? false,
     allowExtrapolation: options.allowExtrapolation ?? true,
   });
+  if (!solution) return null;
+  // F3: detect clamping against the factor bounds. `resolvePoint` in
+  // the engine clamps a numeric value to [lower, upper]; compare the
+  // requested value with the bounds (not with the result) so a point
+  // that lands exactly on a bound by request is not misreported.
+  const clampedFactors = factors
+    .filter((factor) => !factor.fixed && factor.kind !== 'categorical')
+    .filter((factor) => {
+      const requested = point[factor.name];
+      return typeof requested === 'number' && Number.isFinite(requested)
+        && (requested < factor.lower || requested > factor.upper);
+    })
+    .map((factor) => factor.name);
+  return {
+    ...solution,
+    clamped: clampedFactors.length > 0,
+    clampedFactors,
+    requestedSettings: { ...point },
+    ...(clampedFactors.length > 0 ? { extrapolated: true } : {}),
+  };
 }
 
 /**
